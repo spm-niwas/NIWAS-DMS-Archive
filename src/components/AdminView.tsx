@@ -30,6 +30,7 @@ import {
   Trash2,
   Upload,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   buildDummyPdfBlobUrl,
@@ -40,6 +41,7 @@ import { SUPER_ADMIN_EMAIL } from '../firebase';
 import type {
   AdminTab,
   AdminUserEntry,
+  AppUserEntry,
   ArchiveRecord,
   MasterCategory,
   SortColumn,
@@ -63,6 +65,8 @@ interface AdminViewProps {
   isSyncingCloud: boolean;
   adminsList: AdminUserEntry[];
   isLoadingAdmins: boolean;
+  usersList: AppUserEntry[];
+  isLoadingUsers: boolean;
   externalEditRecordId: number | null;
   onClearExternalEdit: () => void;
   onAdminTabChange: (tab: AdminTab) => void;
@@ -78,6 +82,8 @@ interface AdminViewProps {
   onSignInGoogle: () => void;
   onAddAdmin: (email: string, name: string) => Promise<void>;
   onRemoveAdmin: (adminDocId: string, email: string) => Promise<void>;
+  onAddUser: (email: string, name: string) => Promise<void>;
+  onRemoveUser: (userDocId: string, email: string) => Promise<void>;
   onUploadLogo: (dataUrl: string, fileName: string) => void;
   onResetLogo: () => void;
   onToast: (message: string, type?: 'success' | 'warning' | 'error') => void;
@@ -216,6 +222,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   isSyncingCloud,
   adminsList,
   isLoadingAdmins,
+  usersList,
+  isLoadingUsers,
   externalEditRecordId,
   onClearExternalEdit,
   onAdminTabChange,
@@ -227,6 +235,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSignInGoogle,
   onAddAdmin,
   onRemoveAdmin,
+  onAddUser,
+  onRemoveUser,
   onUploadLogo,
   onResetLogo,
   onToast,
@@ -271,6 +281,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [newAdminName, setNewAdminName] = useState('');
   const [adminFormError, setAdminFormError] = useState('');
   const [isSavingAdmin, setIsSavingAdmin] = useState(false);
+
+  // Manage Users form state (Admin only)
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserName, setNewUserName] = useState('');
+  const [userFormError, setUserFormError] = useState('');
+  const [isSavingUser, setIsSavingUser] = useState(false);
 
   useEffect(() => {
     setDriveUrlInput(repositoryDriveUrl);
@@ -619,11 +635,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             {isSuperAdmin ? 'Super Admin' : 'Admin Settings'}
           </h2>
-          {isSuperAdmin && (
-            <p className="text-xs text-slate-500 mt-1">
-              {SUPER_ADMIN_EMAIL}
-            </p>
-          )}
         </div>
 
         <nav className="space-y-1.5" aria-label="Admin Settings Navigation">
@@ -680,6 +691,30 @@ export const AdminView: React.FC<AdminViewProps> = ({
             />
             <span>Logo</span>
           </button>
+
+          {!isSuperAdmin && (
+            <div className="pt-3 mt-3 border-t border-slate-200/90 space-y-1.5">
+              <div className="px-4 py-1 text-[11px] font-bold tracking-wider uppercase text-slate-500">
+                User Settings
+              </div>
+              <button
+                type="button"
+                onClick={() => onAdminTabChange('users')}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                  adminTab === 'users'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                <Users
+                  className={`w-4 h-4 shrink-0 ${
+                    adminTab === 'users' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+                <span>Manage Users</span>
+              </button>
+            </div>
+          )}
 
           {isSuperAdmin && (
             <div className="pt-3 mt-3 border-t border-slate-200/90 space-y-1.5">
@@ -1846,6 +1881,187 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   {isCloudSuperAdmin
                     ? 'No admins added yet. Use the Add Admin form above to grant access.'
                     : `No admins loaded. Sign in with Google as ${SUPER_ADMIN_EMAIL} to add or view admins.`}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* PANE 5: MANAGE USERS (ADMIN ONLY) */}
+        {adminTab === 'users' && !isSuperAdmin && (
+          <div className="space-y-5">
+            <div className="pb-3 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-slate-900">Manage Users</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Add and manage authorized Google user accounts.
+              </p>
+            </div>
+
+            {/* Add User Form */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setUserFormError('');
+                const formattedName = cleanString(newUserName).replace(
+                  /(^|\s)\S/g,
+                  (ch) => ch.toUpperCase()
+                );
+                const gmailClean = cleanString(newUserEmail).toLowerCase();
+
+                if (!formattedName || formattedName.length < 2) {
+                  setUserFormError('Please enter a valid full name.');
+                  return;
+                }
+                if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/.test(gmailClean)) {
+                  setUserFormError('Please enter a valid @gmail.com address.');
+                  return;
+                }
+                if (!isCloudAdmin) {
+                  onToast(
+                    'Sign in with Google as an authorized admin to add users',
+                    'warning'
+                  );
+                  return;
+                }
+                if (usersList.some((u) => u.email === gmailClean)) {
+                  setUserFormError(`${gmailClean} is already an added user.`);
+                  return;
+                }
+
+                setIsSavingUser(true);
+                try {
+                  await onAddUser(gmailClean, formattedName);
+                  setNewUserName('');
+                  setNewUserEmail('');
+                } finally {
+                  setIsSavingUser(false);
+                }
+              }}
+              className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 text-xs"
+            >
+              <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <UserPlus className="w-3.5 h-3.5 text-navy-700" />
+                <span>Add User</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-4">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={newUserName}
+                    onChange={(e) => {
+                      const capitalized = e.target.value.replace(
+                        /(^|\s)\S/g,
+                        (ch) => ch.toUpperCase()
+                      );
+                      setNewUserName(capitalized);
+                      if (userFormError) setUserFormError('');
+                    }}
+                    placeholder="e.g., Rajesh Kumar"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-navy-700"
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Gmail *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    pattern="^[a-zA-Z0-9._%+-]+@gmail\.com$"
+                    title="Enter a valid Gmail address ending with @gmail.com"
+                    value={newUserEmail}
+                    onChange={(e) => {
+                      setNewUserEmail(e.target.value.trim().toLowerCase());
+                      if (userFormError) setUserFormError('');
+                    }}
+                    placeholder="user@gmail.com"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-navy-700"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={isSavingUser}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isSavingUser ? 'Adding...' : 'Add User'}</span>
+                  </button>
+                </div>
+              </div>
+              {userFormError && (
+                <p className="text-rose-600 text-xs font-medium">{userFormError}</p>
+              )}
+            </form>
+
+            {/* Added Users Table */}
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h4 className="text-xs font-bold tracking-wide text-slate-700">
+                  Added Users
+                </h4>
+                <span className="text-xs font-mono font-semibold text-navy-900 tabular-nums">
+                  ({usersList.length})
+                </span>
+              </div>
+
+              {isLoadingUsers ? (
+                <div className="py-10 px-4 text-center text-xs text-slate-500">
+                  Loading added users...
+                </div>
+              ) : usersList.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-bold tracking-wide text-slate-600">
+                        <th className="py-2.5 px-4">Name</th>
+                        <th className="py-2.5 px-4">Gmail</th>
+                        <th className="py-2.5 px-4 w-24">Role</th>
+                        <th className="py-2.5 px-4 w-28">Added</th>
+                        <th className="py-2.5 px-4 w-24 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {usersList.map((user) => (
+                        <tr key={user.id} className="hover:bg-slate-50 transition">
+                          <td className="py-3 px-4 font-semibold text-slate-900">
+                            {user.name || '—'}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-medium text-navy-900">
+                            {user.email}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-sky-700">
+                            User
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500 tabular-nums">
+                            {user.createdAt || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => void onRemoveUser(user.id, user.email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white hover:bg-rose-50 text-rose-600 border border-slate-300 hover:border-rose-300 text-[11px] font-medium transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Revoke</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="py-10 px-4 text-center text-xs text-slate-500">
+                  {isCloudAdmin
+                    ? 'No users added yet. Use the Add User form above to grant access.'
+                    : 'No users loaded. Sign in with Google as an authorized admin to add or view users.'}
                 </div>
               )}
             </div>

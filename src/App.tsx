@@ -11,6 +11,7 @@ import { AdminView } from './components/AdminView';
 import { DocumentDrawer } from './components/DocumentDrawer';
 import { FloatingRoleSwitcher } from './components/FloatingRoleSwitcher';
 import { Header } from './components/Header';
+import { LoginView } from './components/LoginView';
 import { RecordModal } from './components/RecordModal';
 import { UserView } from './components/UserView';
 import {
@@ -23,11 +24,14 @@ import {
 import { auth, googleProvider } from './firebase';
 import {
   addAdminToCloud,
+  addUserToCloud,
   checkUserRoleStatus,
   deleteArchiveRecordFromCloud,
   fetchAdminsList,
   fetchCloudArchiveState,
+  fetchUsersList,
   removeAdminFromCloud,
+  removeUserFromCloud,
   saveAppSettingsToCloud,
   saveArchiveRecordToCloud,
   syncBulkArchiveToCloud,
@@ -35,6 +39,7 @@ import {
 import type {
   AdminTab,
   AdminUserEntry,
+  AppUserEntry,
   ArchiveRecord,
   DisplayMode,
   MasterCategory,
@@ -100,7 +105,10 @@ export default function App() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [adminsList, setAdminsList] = useState<AdminUserEntry[]>([]);
   const [isLoadingAdmins, setIsLoadingAdmins] = useState(false);
+  const [usersList, setUsersList] = useState<AppUserEntry[]>([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
   const [role, setRole] = useState<RoleMode>('user');
@@ -163,6 +171,7 @@ export default function App() {
         setIsCloudAdmin(false);
         setIsSuperAdmin(false);
         setAdminsList([]);
+        setUsersList([]);
       }
       setAuthReady(true);
     });
@@ -193,12 +202,39 @@ export default function App() {
     };
   }, [authReady, firebaseUser, isSuperAdmin]);
 
-  // Reset Manage Admins tab when switching out of Super Admin view
+  // Reset role-specific admin tabs when switching roles
   useEffect(() => {
     if (role !== 'superadmin' && adminTab === 'admins') {
       setAdminTab('addFile');
     }
+    if (role !== 'admin' && adminTab === 'users') {
+      setAdminTab('addFile');
+    }
   }, [role, adminTab]);
+
+  // Load authorized users list when signed in as verified Admin
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isCloudAdmin) {
+      setUsersList([]);
+      return;
+    }
+    let cancelled = false;
+    const loadUsers = async () => {
+      setIsLoadingUsers(true);
+      try {
+        const list = await fetchUsersList();
+        if (!cancelled) setUsersList(list);
+      } catch (err) {
+        if (!cancelled && err instanceof Error) setFatalError(err);
+      } finally {
+        if (!cancelled) setIsLoadingUsers(false);
+      }
+    };
+    void loadUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, firebaseUser, isCloudAdmin]);
 
   // Load archive data from Firestore once auth is ready & user is signed in
   useEffect(() => {
@@ -297,8 +333,21 @@ export default function App() {
   );
 
   const handleSignInGoogle = async () => {
+    setIsSigningIn(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      const status = await checkUserRoleStatus(
+        cred.user.email,
+        cred.user.emailVerified
+      );
+      setIsCloudAdmin(status.isAdmin);
+      setIsSuperAdmin(status.isSuperAdmin);
+      const targetRole: RoleMode = status.isSuperAdmin
+        ? 'superadmin'
+        : status.isAdmin
+          ? 'admin'
+          : 'user';
+      setRole(targetRole);
       showToast(`Signed in as ${cred.user.email || cred.user.displayName || 'User'}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in cancelled';
@@ -308,6 +357,8 @@ export default function App() {
           : 'Could not complete Google sign-in',
         'warning'
       );
+    } finally {
+      setIsSigningIn(false);
     }
   };
 
@@ -319,8 +370,8 @@ export default function App() {
         // Ignore signOut error
       }
     }
-    setRole('user');
-    showToast('Session locked — switched to standard User View');
+    setRole('login');
+    showToast('Signed out — returned to Login view');
   };
 
   const handleToggleGroup = (key: string) => {
@@ -610,103 +661,143 @@ export default function App() {
     }
   };
 
+  const handleAddUser = async (email: string, name: string) => {
+    if (!firebaseUser || !isCloudAdmin) return;
+    try {
+      const created = await addUserToCloud(email, name, firebaseUser.uid);
+      setUsersList((prev) =>
+        [...prev.filter((u) => u.id !== created.id), created].sort((a, b) =>
+          a.email.localeCompare(b.email)
+        )
+      );
+      showToast(`Added user ${created.email}`);
+    } catch (err) {
+      if (err instanceof Error) setFatalError(err);
+    }
+  };
+
+  const handleRemoveUser = async (userDocId: string, email: string) => {
+    if (!firebaseUser || !isCloudAdmin) return;
+    try {
+      await removeUserFromCloud(userDocId);
+      setUsersList((prev) => prev.filter((u) => u.id !== userDocId));
+      showToast(`Removed user ${email}`, 'warning');
+    } catch (err) {
+      if (err instanceof Error) setFatalError(err);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-navy-900">
-      <Header
-        role={role}
-        brandLogoDataUrl={brandLogoDataUrl}
-        firebaseUser={firebaseUser}
-        isCloudAdmin={isCloudAdmin}
-        isSuperAdmin={isSuperAdmin}
-        onSignInGoogle={() => void handleSignInGoogle()}
-        onSignOut={() => void handleSignOut()}
-      />
-
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
-        {role === 'user' ? (
-          <UserView
-            records={records}
-            masterCategories={masterCategories}
-            selectedListId={selectedListId}
-            searchQuery={searchQuery}
-            selectedFy={selectedFy}
-            selectedStatus={selectedStatus}
-            displayMode={displayMode}
-            expandedGroups={expandedGroups}
-            onSelectListId={setSelectedListId}
-            onSearchChange={setSearchQuery}
-            onFyChange={setSelectedFy}
-            onStatusChange={setSelectedStatus}
-            onDisplayModeChange={setDisplayMode}
-            onToggleGroup={handleToggleGroup}
-            onClearFilters={handleClearFilters}
-            onOpenDrawer={(id) => setActiveDrawerRecordId(id)}
-            onExportExcel={handleExportExcel}
+      {role === 'login' ? (
+        <LoginView
+          brandLogoDataUrl={brandLogoDataUrl}
+          isSigningIn={isSigningIn}
+          onSignInGoogle={() => void handleSignInGoogle()}
+        />
+      ) : (
+        <>
+          <Header
+            role={role}
+            brandLogoDataUrl={brandLogoDataUrl}
+            firebaseUser={firebaseUser}
+            isCloudAdmin={isCloudAdmin}
+            isSuperAdmin={isSuperAdmin}
+            onSignInGoogle={() => void handleSignInGoogle()}
+            onSignOut={() => void handleSignOut()}
           />
-        ) : (
-          <AdminView
-            records={records}
+
+          <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
+            {role === 'user' ? (
+              <UserView
+                records={records}
+                masterCategories={masterCategories}
+                selectedListId={selectedListId}
+                searchQuery={searchQuery}
+                selectedFy={selectedFy}
+                selectedStatus={selectedStatus}
+                displayMode={displayMode}
+                expandedGroups={expandedGroups}
+                onSelectListId={setSelectedListId}
+                onSearchChange={setSearchQuery}
+                onFyChange={setSelectedFy}
+                onStatusChange={setSelectedStatus}
+                onDisplayModeChange={setDisplayMode}
+                onToggleGroup={handleToggleGroup}
+                onClearFilters={handleClearFilters}
+                onOpenDrawer={(id) => setActiveDrawerRecordId(id)}
+                onExportExcel={handleExportExcel}
+              />
+            ) : (
+              <AdminView
+                records={records}
+                masterCategories={masterCategories}
+                addedRecordIds={addedRecordIds}
+                adminTab={adminTab}
+                repositoryDriveUrl={repositoryDriveUrl}
+                brandLogoDataUrl={brandLogoDataUrl}
+                brandLogoFileName={brandLogoFileName}
+                datasetSourceLabel={datasetSourceLabel}
+                isCustomDataset={isCustomDataset}
+                isFirebaseSignedIn={Boolean(firebaseUser)}
+                isCloudAdmin={isCloudAdmin}
+                isSuperAdmin={role === 'superadmin'}
+                isCloudSuperAdmin={isSuperAdmin}
+                isSyncingCloud={isSyncingCloud}
+                adminsList={adminsList}
+                isLoadingAdmins={isLoadingAdmins}
+                usersList={usersList}
+                isLoadingUsers={isLoadingUsers}
+                externalEditRecordId={externalAdminEditId}
+                onClearExternalEdit={() => setExternalAdminEditId(null)}
+                onAdminTabChange={setAdminTab}
+                onSaveRecord={(payload, isEdit) => void handleSaveRecord(payload, isEdit)}
+                onDeleteRecord={(id) => void handleDeleteRecord(id)}
+                onSaveDriveUrl={(url) => void handleSaveDriveUrl(url)}
+                onImportExcelDataset={(nextRecs, nextCats, fileName) =>
+                  void handleImportExcelDataset(nextRecs, nextCats, fileName)
+                }
+                onSyncToCloud={() => void handleSyncToCloud()}
+                onSignInGoogle={() => void handleSignInGoogle()}
+                onAddAdmin={handleAddAdmin}
+                onRemoveAdmin={handleRemoveAdmin}
+                onAddUser={handleAddUser}
+                onRemoveUser={handleRemoveUser}
+                onUploadLogo={(dataUrl, name) => void handleUploadLogo(dataUrl, name)}
+                onResetLogo={() => void handleResetLogo()}
+                onToast={showToast}
+              />
+            )}
+          </main>
+
+          <DocumentDrawer
+            record={activeDrawerRecord}
             masterCategories={masterCategories}
-            addedRecordIds={addedRecordIds}
-            adminTab={adminTab}
             repositoryDriveUrl={repositoryDriveUrl}
             brandLogoDataUrl={brandLogoDataUrl}
-            brandLogoFileName={brandLogoFileName}
-            datasetSourceLabel={datasetSourceLabel}
-            isCustomDataset={isCustomDataset}
-            isFirebaseSignedIn={Boolean(firebaseUser)}
-            isCloudAdmin={isCloudAdmin}
-            isSuperAdmin={role === 'superadmin'}
-            isCloudSuperAdmin={isSuperAdmin}
-            isSyncingCloud={isSyncingCloud}
-            adminsList={adminsList}
-            isLoadingAdmins={isLoadingAdmins}
-            externalEditRecordId={externalAdminEditId}
-            onClearExternalEdit={() => setExternalAdminEditId(null)}
-            onAdminTabChange={setAdminTab}
-            onSaveRecord={(payload, isEdit) => void handleSaveRecord(payload, isEdit)}
-            onDeleteRecord={(id) => void handleDeleteRecord(id)}
-            onSaveDriveUrl={(url) => void handleSaveDriveUrl(url)}
-            onImportExcelDataset={(nextRecs, nextCats, fileName) =>
-              void handleImportExcelDataset(nextRecs, nextCats, fileName)
-            }
-            onSyncToCloud={() => void handleSyncToCloud()}
-            onSignInGoogle={() => void handleSignInGoogle()}
-            onAddAdmin={handleAddAdmin}
-            onRemoveAdmin={handleRemoveAdmin}
-            onUploadLogo={(dataUrl, name) => void handleUploadLogo(dataUrl, name)}
-            onResetLogo={() => void handleResetLogo()}
+            onClose={() => setActiveDrawerRecordId(null)}
+            onEditMetadata={handleEditFromDrawer}
+            onSaveDriveFileId={(id, driveId) => void handleSaveDriveFileId(id, driveId)}
             onToast={showToast}
           />
-        )}
-      </main>
 
-      <DocumentDrawer
-        record={activeDrawerRecord}
-        masterCategories={masterCategories}
-        repositoryDriveUrl={repositoryDriveUrl}
-        brandLogoDataUrl={brandLogoDataUrl}
-        onClose={() => setActiveDrawerRecordId(null)}
-        onEditMetadata={handleEditFromDrawer}
-        onSaveDriveFileId={(id, driveId) => void handleSaveDriveFileId(id, driveId)}
-        onToast={showToast}
-      />
-
-      <RecordModal
-        isOpen={modalOpen}
-        record={modalRecord}
-        nextId={nextId}
-        masterCategories={masterCategories}
-        onClose={() => {
-          setModalOpen(false);
-          setModalRecordId(null);
-        }}
-        onSave={(payload, isEdit) => {
-          void handleSaveRecord(payload, isEdit);
-          setModalOpen(false);
-          setModalRecordId(null);
-        }}
-      />
+          <RecordModal
+            isOpen={modalOpen}
+            record={modalRecord}
+            nextId={nextId}
+            masterCategories={masterCategories}
+            onClose={() => {
+              setModalOpen(false);
+              setModalRecordId(null);
+            }}
+            onSave={(payload, isEdit) => {
+              void handleSaveRecord(payload, isEdit);
+              setModalOpen(false);
+              setModalRecordId(null);
+            }}
+          />
+        </>
+      )}
 
       <FloatingRoleSwitcher
         role={role}

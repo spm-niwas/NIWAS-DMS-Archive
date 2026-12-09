@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { GripVertical, Search, Shield, ShieldCheck } from 'lucide-react';
+import { GripVertical, LogIn, Search, Shield, ShieldCheck } from 'lucide-react';
 import type { RoleMode } from '../types/archive';
 
 interface FloatingRoleSwitcherProps {
@@ -83,6 +83,19 @@ export const FloatingRoleSwitcher: React.FC<FloatingRoleSwitcherProps> = ({
       </div>
 
       <div className="inline-flex items-center gap-1" role="tablist">
+        <button
+          type="button"
+          onClick={() => onSwitchRole('login')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
+            role === 'login'
+              ? 'bg-sky-400 text-navy-950 shadow-sm'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <LogIn className="w-3.5 h-3.5" />
+          <span>Login</span>
+        </button>
+
         <button
           type="button"
           onClick={() => onSwitchRole('user')}

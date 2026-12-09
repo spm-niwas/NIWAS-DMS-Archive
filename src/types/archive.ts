@@ -23,8 +23,8 @@ export interface ArchiveRecord {
   drive_file_id: string;
 }
 
-export type RoleMode = 'user' | 'admin' | 'superadmin';
-export type AdminTab = 'addFile' | 'repository' | 'logo' | 'admins';
+export type RoleMode = 'login' | 'user' | 'admin' | 'superadmin';
+export type AdminTab = 'addFile' | 'repository' | 'logo' | 'users' | 'admins';
 export type DisplayMode = 'flat' | 'grouped';
 export type StatusFilter = 'ALL' | 'OPEN' | 'CLOSED';
 export type SortColumn = 'subject' | 'comp_no' | 'list_id' | 'financial_year' | 'created_date';
@@ -35,6 +35,15 @@ export interface AdminUserEntry {
   email: string;
   name: string;
   role: 'admin';
+  addedBy: string;
+  createdAt?: string;
+}
+
+export interface AppUserEntry {
+  id: string;
+  email: string;
+  name: string;
+  role: 'user';
   addedBy: string;
   createdAt?: string;
 }

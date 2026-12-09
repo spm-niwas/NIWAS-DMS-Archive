@@ -237,6 +237,37 @@
         }
       },
       "required": ["email", "name", "role", "addedBy", "createdAt"]
+    },
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Authorized standard user managed by Admins.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180,
+          "pattern": "^[a-z0-9._%+\\-]+@gmail\\.com$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"]
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "name", "role", "addedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -255,6 +286,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Email-keyed admin roster managed exclusively by Super Admin director@spmniwas.in."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Email-keyed user roster managed by Admins."
     }
   }
 }

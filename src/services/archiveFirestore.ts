@@ -23,6 +23,7 @@ import {
 } from '../firebase';
 import type {
   AdminUserEntry,
+  AppUserEntry,
   ArchiveRecord,
   MasterCategory,
 } from '../types/archive';
@@ -32,6 +33,7 @@ const CATEGORIES_COLLECTION = 'master_categories';
 const SETTINGS_COLLECTION = 'app_settings';
 const SETTINGS_DOC_ID = 'archive_config';
 const ADMINS_COLLECTION = 'admins';
+const USERS_COLLECTION = 'users';
 
 function clampString(val: unknown, maxLen: number): string {
   return cleanString(val).slice(0, maxLen);
@@ -146,6 +148,71 @@ export async function removeAdminFromCloud(adminDocId: string): Promise<void> {
   const path = `${ADMINS_COLLECTION}/${adminDocId}`;
   try {
     await deleteDoc(doc(db, ADMINS_COLLECTION, adminDocId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchUsersList(): Promise<AppUserEntry[]> {
+  try {
+    const q = query(collection(db, USERS_COLLECTION), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const ts = data.createdAt instanceof Timestamp
+          ? data.createdAt.toDate().toISOString().slice(0, 10)
+          : '';
+        return {
+          id: d.id,
+          email: cleanString(data.email).toLowerCase(),
+          name: cleanString(data.name),
+          role: 'user' as const,
+          addedBy: cleanString(data.addedBy),
+          createdAt: ts,
+        };
+      })
+      .sort((a, b) => a.email.localeCompare(b.email));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, USERS_COLLECTION);
+  }
+}
+
+export async function addUserToCloud(
+  email: string,
+  name: string,
+  addedByUid: string
+): Promise<AppUserEntry> {
+  const normalized = email.trim().toLowerCase();
+  const docId = emailToDocId(normalized);
+  const path = `${USERS_COLLECTION}/${docId}`;
+  const clampedName = clampString(name, 120);
+
+  try {
+    await setDoc(doc(db, USERS_COLLECTION, docId), {
+      email: normalized.slice(0, 180),
+      name: clampedName,
+      role: 'user',
+      addedBy: addedByUid,
+      createdAt: serverTimestamp(),
+    });
+    return {
+      id: docId,
+      email: normalized,
+      name: clampedName,
+      role: 'user',
+      addedBy: addedByUid,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeUserFromCloud(userDocId: string): Promise<void> {
+  const path = `${USERS_COLLECTION}/${userDocId}`;
+  try {
+    await deleteDoc(doc(db, USERS_COLLECTION, userDocId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

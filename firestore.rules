@@ -127,6 +127,19 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAppUser(data, targetUserId) {
+      return data.keys().hasAll(['email', 'name', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'addedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 180 &&
+        data.email == data.email.lower() &&
+        data.email.matches('^[a-z0-9._%+\\-]+@gmail\\.com$') &&
+        emailToDocId(data.email) == targetUserId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.role is string && data.role == 'user' &&
+        data.addedBy is string && data.addedBy == request.auth.uid && data.addedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
     // ==================== COLLECTION RULES ====================
 
     match /archive_records/{recordId} {
@@ -229,6 +242,29 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['name']) &&
         isSuperAdmin();
       allow delete: if isSignedIn() && isValidId(adminId) && isSuperAdmin();
+    }
+
+    match /users/{userId} {
+      // Only Admins or the matching user checking their own email entry can read a single doc
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.token.email is string && userId == emailToDocId(request.auth.token.email))
+      );
+      // Only Admins can list all users
+      allow list: if isSignedIn() && isAdmin();
+      // Only Admins can create, update, or remove users
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidAppUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidAppUser(incoming(), userId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name']) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
     }
   }
 }
