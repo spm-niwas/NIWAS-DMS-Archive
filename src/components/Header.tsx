@@ -9,6 +9,7 @@ interface HeaderProps {
   firebaseUser: User | null;
   isCloudAdmin: boolean;
   isSuperAdmin: boolean;
+  onNavigateHome: () => void;
   onSignInGoogle: () => void;
   onSignOut: () => void;
 }
@@ -19,6 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   firebaseUser,
   isCloudAdmin,
   isSuperAdmin,
+  onNavigateHome,
   onSignInGoogle,
   onSignOut,
 }) => {
@@ -47,7 +49,12 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between py-4 gap-4">
           {/* Brand & Institutional Identity */}
-          <div className="flex items-center gap-3.5 min-w-0">
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            title="Go to Home"
+            className="flex items-center gap-3.5 min-w-0 text-left rounded-xl hover:opacity-90 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 cursor-pointer"
+          >
             <div className="w-11 h-11 rounded-xl bg-navy-800 border border-navy-700 flex items-center justify-center shadow-inner shrink-0 overflow-hidden">
               {brandLogoDataUrl ? (
                 <img
@@ -68,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
                 DMS for scanned files
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Right Controls: Google Sign-In + Top-Right Gear Popout Profile Menu */}
           <div className="flex items-center gap-2.5 shrink-0">
@@ -133,8 +140,12 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                    {!firebaseUser ? (
+                  <div
+                    className={`mt-3 flex items-center gap-2 ${
+                      !firebaseUser ? 'justify-between' : 'justify-end'
+                    }`}
+                  >
+                    {!firebaseUser && (
                       <button
                         type="button"
                         onClick={() => {
@@ -146,10 +157,6 @@ export const Header: React.FC<HeaderProps> = ({
                         <LogIn className="w-3.5 h-3.5" />
                         <span>Sign in with Google</span>
                       </button>
-                    ) : (
-                      <span className="text-[11px] font-medium text-emerald-700">
-                        Signed in via Google
-                      </span>
                     )}
 
                     <button

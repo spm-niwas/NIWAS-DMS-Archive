@@ -523,6 +523,14 @@ export default function App() {
     setSearchQuery('');
   };
 
+  const handleNavigateHome = () => {
+    setActiveDrawerRecordId(null);
+    setModalOpen(false);
+    setModalRecordId(null);
+    setSearchQuery('');
+    setRole('user');
+  };
+
   const handleSaveRecord = async (payload: ArchiveRecord, isEdit: boolean) => {
     if (isEdit) {
       setRecords((prev) =>
@@ -840,6 +848,7 @@ export default function App() {
             firebaseUser={firebaseUser}
             isCloudAdmin={isCloudAdmin}
             isSuperAdmin={isSuperAdmin}
+            onNavigateHome={handleNavigateHome}
             onSignInGoogle={() => void handleSignInGoogle()}
             onSignOut={() => void handleSignOut()}
           />
