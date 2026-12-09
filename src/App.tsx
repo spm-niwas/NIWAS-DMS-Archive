@@ -21,7 +21,7 @@ import {
   cleanString,
   getCategoryById,
 } from './data/initialData';
-import { auth, googleProvider } from './firebase';
+import { auth, googleProvider, SUPER_ADMIN_EMAIL } from './firebase';
 import {
   addAdminToCloud,
   addUserToCloud,
@@ -67,6 +67,15 @@ function readStoredJson<T>(key: string, fallback: T): T {
 const isDesignView =
   import.meta.env.DEV &&
   (typeof window === 'undefined' || !window.location.hostname.startsWith('ais-pre-'));
+
+function getUserEmail(user: User | null): string | null {
+  if (!user) return null;
+  return (
+    user.email ||
+    user.providerData?.find((p) => Boolean(p?.email))?.email ||
+    null
+  );
+}
 
 function formatGoogleSignInError(err: unknown): {
   message: string;
@@ -194,6 +203,7 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalRecordId, setModalRecordId] = useState<number | null>(null);
   const [externalAdminEditId, setExternalAdminEditId] = useState<number | null>(null);
+  const [homeResetKey, setHomeResetKey] = useState(0);
 
   // Toast Notifications
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -222,8 +232,9 @@ export default function App() {
       }
       if (user) {
         try {
+          const resolvedEmail = getUserEmail(user);
           const status = await checkUserRoleStatus(
-            user.email,
+            resolvedEmail,
             user.emailVerified
           );
           if (!status.isRegistered) {
@@ -238,18 +249,19 @@ export default function App() {
             setAuthReady(true);
             return;
           }
+          const targetRole: RoleMode = status.isSuperAdmin
+            ? 'superadmin'
+            : status.isAdmin
+              ? 'admin'
+              : 'user';
           setAuthError(null);
           setFirebaseUser(user);
           setIsRegisteredUser(true);
           setIsCloudAdmin(status.isAdmin);
           setIsSuperAdmin(status.isSuperAdmin);
           setRole((prev) => {
-            if (prev === 'login') {
-              return status.isSuperAdmin
-                ? 'superadmin'
-                : status.isAdmin
-                  ? 'admin'
-                  : 'user';
+            if (!isDesignView || prev === 'login') {
+              return targetRole;
             }
             if (!status.isSuperAdmin && prev === 'superadmin') {
               return status.isAdmin ? 'admin' : 'user';
@@ -282,9 +294,28 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  const signedInEmail = useMemo(
+    () => (getUserEmail(firebaseUser) || '').trim().toLowerCase(),
+    [firebaseUser]
+  );
+  const effectiveIsSuperAdmin =
+    isSuperAdmin || (Boolean(firebaseUser?.emailVerified) && signedInEmail === SUPER_ADMIN_EMAIL);
+  const effectiveIsCloudAdmin = isCloudAdmin || effectiveIsSuperAdmin;
+  const effectiveIsRegisteredUser = isRegisteredUser || effectiveIsSuperAdmin;
+
+  const effectiveRole: RoleMode = isDesignView
+    ? role
+    : authReady && Boolean(firebaseUser) && effectiveIsRegisteredUser
+      ? effectiveIsSuperAdmin
+        ? 'superadmin'
+        : effectiveIsCloudAdmin
+          ? 'admin'
+          : 'user'
+      : 'login';
+
   // Load authorized admins list when signed in as Super Admin
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isSuperAdmin) {
+    if (!authReady || !firebaseUser || !effectiveIsSuperAdmin) {
       setAdminsList([]);
       return;
     }
@@ -304,12 +335,12 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, firebaseUser, isSuperAdmin]);
+  }, [authReady, firebaseUser, effectiveIsSuperAdmin]);
 
   // Keep active adminTab valid for the current role
   useEffect(() => {
     if (
-      role === 'superadmin' &&
+      effectiveRole === 'superadmin' &&
       adminTab !== 'repository' &&
       adminTab !== 'logo' &&
       adminTab !== 'admins'
@@ -317,17 +348,17 @@ export default function App() {
       setAdminTab('repository');
     }
     if (
-      role === 'admin' &&
+      effectiveRole === 'admin' &&
       adminTab !== 'addFile' &&
       adminTab !== 'users'
     ) {
       setAdminTab('addFile');
     }
-  }, [role, adminTab]);
+  }, [effectiveRole, adminTab]);
 
   // Load authorized users list when signed in as verified Admin
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isCloudAdmin) {
+    if (!authReady || !firebaseUser || !effectiveIsCloudAdmin) {
       setUsersList([]);
       return;
     }
@@ -347,16 +378,16 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, firebaseUser, isCloudAdmin]);
+  }, [authReady, firebaseUser, effectiveIsCloudAdmin]);
 
   // Load archive data from Firestore once auth is ready & user is registered
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isRegisteredUser) return;
+    if (!authReady || !firebaseUser || !effectiveIsRegisteredUser) return;
     let cancelled = false;
 
     const loadFromCloud = async () => {
       try {
-        const cloud = await fetchCloudArchiveState(isCloudAdmin);
+        const cloud = await fetchCloudArchiveState(effectiveIsCloudAdmin);
         if (cancelled) return;
         if (cloud.categories.length > 0) {
           setMasterCategories(cloud.categories);
@@ -388,7 +419,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, firebaseUser, isRegisteredUser, isCloudAdmin]);
+  }, [authReady, firebaseUser, effectiveIsRegisteredUser, effectiveIsCloudAdmin]);
 
   // Sync Favicon whenever custom brand logo changes
   useEffect(() => {
@@ -463,8 +494,9 @@ export default function App() {
         showToast(msg, 'error');
         return;
       }
+      const resolvedEmail = getUserEmail(cred.user);
       const status = await checkUserRoleStatus(
-        cred.user.email,
+        resolvedEmail,
         cred.user.emailVerified
       );
       if (!status.isRegistered) {
@@ -474,7 +506,7 @@ export default function App() {
         setIsCloudAdmin(false);
         setIsSuperAdmin(false);
         setRole('login');
-        const msg = `Access denied: ${cred.user.email || 'this account'} is not registered. Ask an Admin or Super Admin to add your Gmail.`;
+        const msg = `Access denied: ${resolvedEmail || 'this account'} is not registered. Ask an Admin or Super Admin to add your Gmail.`;
         setAuthError(msg);
         showToast(msg, 'error');
         return;
@@ -490,7 +522,7 @@ export default function App() {
           ? 'admin'
           : 'user';
       setRole(targetRole);
-      showToast(`Signed in as ${cred.user.email || cred.user.displayName || 'User'}`);
+      showToast(`Signed in as ${resolvedEmail || cred.user.displayName || 'User'}`);
     } catch (err) {
       console.error('Google Sign-In error:', err);
       const { message, severity } = formatGoogleSignInError(err);
@@ -527,8 +559,14 @@ export default function App() {
     setActiveDrawerRecordId(null);
     setModalOpen(false);
     setModalRecordId(null);
+    setExternalAdminEditId(null);
     setSearchQuery('');
-    setRole('user');
+    setHomeResetKey((k) => k + 1);
+    if (effectiveRole === 'superadmin') {
+      setAdminTab('repository');
+    } else if (effectiveRole === 'admin') {
+      setAdminTab('addFile');
+    }
   };
 
   const handleSaveRecord = async (payload: ArchiveRecord, isEdit: boolean) => {
@@ -542,7 +580,7 @@ export default function App() {
       showToast(`Added file #${payload.id} to repository`);
     }
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await saveArchiveRecordToCloud(payload, firebaseUser.uid);
       } catch (err) {
@@ -555,7 +593,7 @@ export default function App() {
     setRecords((prev) => prev.filter((r) => Number(r.id) !== Number(id)));
     showToast(`Removed record #${id} from repository`, 'warning');
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await deleteArchiveRecordFromCloud(id);
       } catch (err) {
@@ -577,7 +615,7 @@ export default function App() {
         : 'Cleared Drive File ID'
     );
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await saveArchiveRecordToCloud(updated, firebaseUser.uid);
       } catch (err) {
@@ -588,7 +626,7 @@ export default function App() {
 
   const handleEditFromDrawer = (recordId: number) => {
     setActiveDrawerRecordId(null);
-    if (role === 'admin') {
+    if (effectiveRole === 'admin') {
       setExternalAdminEditId(recordId);
     } else {
       setModalRecordId(recordId);
@@ -605,7 +643,7 @@ export default function App() {
     }
     showToast('Updated Google Drive repository URL for archive indexing & uploads');
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await saveAppSettingsToCloud(
           {
@@ -640,7 +678,7 @@ export default function App() {
       `Successfully imported & sanitized ${nextRecords.length} records from ${fileName}`
     );
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       setIsSyncingCloud(true);
       try {
         await syncBulkArchiveToCloud(
@@ -663,7 +701,7 @@ export default function App() {
   };
 
   const handleSyncToCloud = async () => {
-    if (!firebaseUser || !isCloudAdmin) {
+    if (!firebaseUser || !effectiveIsCloudAdmin) {
       showToast('Sign in as director@spmniwas.in to sync to Firestore', 'warning');
       return;
     }
@@ -732,7 +770,7 @@ export default function App() {
     }
     showToast('Updated institutional logo across title bar, favicon, and cover sheets');
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await saveAppSettingsToCloud(
           {
@@ -759,7 +797,7 @@ export default function App() {
     }
     showToast('Restored default institutional emblem');
 
-    if (firebaseUser && isCloudAdmin) {
+    if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await saveAppSettingsToCloud(
           {
@@ -776,7 +814,7 @@ export default function App() {
   };
 
   const handleAddAdmin = async (email: string, name: string) => {
-    if (!firebaseUser || !isSuperAdmin) return;
+    if (!firebaseUser || !effectiveIsSuperAdmin) return;
     try {
       const created = await addAdminToCloud(email, name, firebaseUser.uid);
       setAdminsList((prev) =>
@@ -791,7 +829,7 @@ export default function App() {
   };
 
   const handleRemoveAdmin = async (adminDocId: string, email: string) => {
-    if (!firebaseUser || !isSuperAdmin) return;
+    if (!firebaseUser || !effectiveIsSuperAdmin) return;
     try {
       await removeAdminFromCloud(adminDocId);
       setAdminsList((prev) => prev.filter((a) => a.id !== adminDocId));
@@ -802,7 +840,7 @@ export default function App() {
   };
 
   const handleAddUser = async (email: string, name: string) => {
-    if (!firebaseUser || !isCloudAdmin) return;
+    if (!firebaseUser || !effectiveIsCloudAdmin) return;
     try {
       const created = await addUserToCloud(email, name, firebaseUser.uid);
       setUsersList((prev) =>
@@ -817,7 +855,7 @@ export default function App() {
   };
 
   const handleRemoveUser = async (userDocId: string, email: string) => {
-    if (!firebaseUser || !isCloudAdmin) return;
+    if (!firebaseUser || !effectiveIsCloudAdmin) return;
     try {
       await removeUserFromCloud(userDocId);
       setUsersList((prev) => prev.filter((u) => u.id !== userDocId));
@@ -828,8 +866,9 @@ export default function App() {
   };
 
   const isAuthenticatedAppView =
-    role !== 'login' &&
-    (isDesignView || (authReady && Boolean(firebaseUser) && isRegisteredUser));
+    effectiveRole !== 'login' &&
+    (isDesignView ||
+      (authReady && Boolean(firebaseUser) && effectiveIsRegisteredUser));
 
   return (
     <div className="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-navy-900">
@@ -843,18 +882,18 @@ export default function App() {
       ) : (
         <>
           <Header
-            role={role}
+            role={effectiveRole}
             brandLogoDataUrl={brandLogoDataUrl}
             firebaseUser={firebaseUser}
-            isCloudAdmin={isCloudAdmin}
-            isSuperAdmin={isSuperAdmin}
+            isCloudAdmin={effectiveIsCloudAdmin}
+            isSuperAdmin={effectiveIsSuperAdmin}
             onNavigateHome={handleNavigateHome}
             onSignInGoogle={() => void handleSignInGoogle()}
             onSignOut={() => void handleSignOut()}
           />
 
           <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
-            {role === 'user' || (!isDesignView && !isCloudAdmin) ? (
+            {effectiveRole === 'user' || (!isDesignView && !effectiveIsCloudAdmin) ? (
               <UserView
                 records={records}
                 masterCategories={masterCategories}
@@ -875,15 +914,18 @@ export default function App() {
                 datasetSourceLabel={datasetSourceLabel}
                 isCustomDataset={isCustomDataset}
                 isFirebaseSignedIn={Boolean(firebaseUser)}
-                isCloudAdmin={isCloudAdmin}
-                isSuperAdmin={role === 'superadmin' && (isDesignView || isSuperAdmin)}
-                isCloudSuperAdmin={isSuperAdmin}
+                isCloudAdmin={effectiveIsCloudAdmin}
+                isSuperAdmin={
+                  effectiveRole === 'superadmin' && (isDesignView || effectiveIsSuperAdmin)
+                }
+                isCloudSuperAdmin={effectiveIsSuperAdmin}
                 isSyncingCloud={isSyncingCloud}
                 adminsList={adminsList}
                 isLoadingAdmins={isLoadingAdmins}
                 usersList={usersList}
                 isLoadingUsers={isLoadingUsers}
                 externalEditRecordId={externalAdminEditId}
+                homeResetKey={homeResetKey}
                 onClearExternalEdit={() => setExternalAdminEditId(null)}
                 onAdminTabChange={setAdminTab}
                 onSaveRecord={(payload, isEdit) => void handleSaveRecord(payload, isEdit)}

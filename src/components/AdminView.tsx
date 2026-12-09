@@ -68,6 +68,7 @@ interface AdminViewProps {
   usersList: AppUserEntry[];
   isLoadingUsers: boolean;
   externalEditRecordId: number | null;
+  homeResetKey?: number;
   onClearExternalEdit: () => void;
   onAdminTabChange: (tab: AdminTab) => void;
   onSaveRecord: (payload: ArchiveRecord, isEdit: boolean) => void;
@@ -225,6 +226,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   usersList,
   isLoadingUsers,
   externalEditRecordId,
+  homeResetKey = 0,
   onClearExternalEdit,
   onAdminTabChange,
   onSaveRecord,
@@ -291,6 +293,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
   useEffect(() => {
     setDriveUrlInput(repositoryDriveUrl);
   }, [repositoryDriveUrl]);
+
+  useEffect(() => {
+    if (homeResetKey > 0) {
+      setManageMode('list');
+      setManageSearch('');
+      setViewerRecordId(null);
+      setEditId(null);
+      setFormError('');
+      setPage(1);
+    }
+  }, [homeResetKey]);
 
   const openInlineForm = (recordId: number | null) => {
     setFormError('');
