@@ -1,4 +1,5 @@
 import {
+  Timestamp,
   collection,
   deleteDoc,
   doc,
@@ -14,12 +15,17 @@ import {
 } from 'firebase/firestore';
 import { cleanString } from '../data/initialData';
 import {
-  BOOTSTRAPPED_ADMIN_EMAIL,
   OperationType,
+  SUPER_ADMIN_EMAIL,
   db,
+  emailToDocId,
   handleFirestoreError,
 } from '../firebase';
-import type { ArchiveRecord, MasterCategory } from '../types/archive';
+import type {
+  AdminUserEntry,
+  ArchiveRecord,
+  MasterCategory,
+} from '../types/archive';
 
 const RECORDS_COLLECTION = 'archive_records';
 const CATEGORIES_COLLECTION = 'master_categories';
@@ -54,19 +60,94 @@ function sanitizeSubject(val: unknown, fallbackId: number): string {
   return s.length >= 3 ? s : `Archive File #${fallbackId}`;
 }
 
-export async function checkIsUserAdmin(
-  uid: string,
+export async function checkUserRoleStatus(
   email: string | null,
   emailVerified: boolean
-): Promise<boolean> {
-  if (!uid || !emailVerified) return false;
-  if (email === BOOTSTRAPPED_ADMIN_EMAIL) return true;
-  const path = `${ADMINS_COLLECTION}/${uid}`;
+): Promise<{ isAdmin: boolean; isSuperAdmin: boolean }> {
+  if (!email || !emailVerified) {
+    return { isAdmin: false, isSuperAdmin: false };
+  }
+  const normalized = email.trim().toLowerCase();
+  if (normalized === SUPER_ADMIN_EMAIL) {
+    return { isAdmin: true, isSuperAdmin: true };
+  }
+  const adminDocId = emailToDocId(normalized);
+  const path = `${ADMINS_COLLECTION}/${adminDocId}`;
   try {
-    const snap = await getDoc(doc(db, ADMINS_COLLECTION, uid));
-    return snap.exists() && snap.data()?.role === 'admin';
+    const snap = await getDoc(doc(db, ADMINS_COLLECTION, adminDocId));
+    const data = snap.data();
+    const isDesignatedAdmin =
+      snap.exists() &&
+      data?.email === normalized &&
+      data?.role === 'admin';
+    return { isAdmin: isDesignatedAdmin, isSuperAdmin: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchAdminsList(): Promise<AdminUserEntry[]> {
+  try {
+    const q = query(collection(db, ADMINS_COLLECTION), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const ts = data.createdAt instanceof Timestamp
+          ? data.createdAt.toDate().toISOString().slice(0, 10)
+          : '';
+        return {
+          id: d.id,
+          email: cleanString(data.email).toLowerCase(),
+          name: cleanString(data.name),
+          role: 'admin' as const,
+          addedBy: cleanString(data.addedBy),
+          createdAt: ts,
+        };
+      })
+      .sort((a, b) => a.email.localeCompare(b.email));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, ADMINS_COLLECTION);
+  }
+}
+
+export async function addAdminToCloud(
+  email: string,
+  name: string,
+  addedByUid: string
+): Promise<AdminUserEntry> {
+  const normalized = email.trim().toLowerCase();
+  const docId = emailToDocId(normalized);
+  const path = `${ADMINS_COLLECTION}/${docId}`;
+  const clampedName = clampString(name, 120);
+
+  try {
+    await setDoc(doc(db, ADMINS_COLLECTION, docId), {
+      email: normalized.slice(0, 180),
+      name: clampedName,
+      role: 'admin',
+      addedBy: addedByUid,
+      createdAt: serverTimestamp(),
+    });
+    return {
+      id: docId,
+      email: normalized,
+      name: clampedName,
+      role: 'admin',
+      addedBy: addedByUid,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeAdminFromCloud(adminDocId: string): Promise<void> {
+  const path = `${ADMINS_COLLECTION}/${adminDocId}`;
+  try {
+    await deleteDoc(doc(db, ADMINS_COLLECTION, adminDocId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -278,7 +359,6 @@ export async function syncBulkArchiveToCloud(
   const CHUNK_SIZE = 400;
 
   try {
-    // 1. Sync categories + settings first
     const metaBatch = writeBatch(db);
     for (const cat of categories) {
       const catRef = doc(db, CATEGORIES_COLLECTION, String(cat.id));
@@ -324,7 +404,6 @@ export async function syncBulkArchiveToCloud(
     }
     await metaBatch.commit();
 
-    // 2. Sync archive records in batches
     for (let i = 0; i < records.length; i += CHUNK_SIZE) {
       const slice = records.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);

@@ -26,16 +26,20 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
+  UserPlus,
 } from 'lucide-react';
 import {
   buildDummyPdfBlobUrl,
   cleanString,
   getCategoryById,
 } from '../data/initialData';
+import { SUPER_ADMIN_EMAIL } from '../firebase';
 import type {
   AdminTab,
+  AdminUserEntry,
   ArchiveRecord,
   MasterCategory,
   SortColumn,
@@ -54,7 +58,11 @@ interface AdminViewProps {
   isCustomDataset: boolean;
   isFirebaseSignedIn: boolean;
   isCloudAdmin: boolean;
+  isSuperAdmin: boolean;
+  isCloudSuperAdmin: boolean;
   isSyncingCloud: boolean;
+  adminsList: AdminUserEntry[];
+  isLoadingAdmins: boolean;
   externalEditRecordId: number | null;
   onClearExternalEdit: () => void;
   onAdminTabChange: (tab: AdminTab) => void;
@@ -68,6 +76,8 @@ interface AdminViewProps {
   ) => void;
   onSyncToCloud: () => void;
   onSignInGoogle: () => void;
+  onAddAdmin: (email: string, name: string) => Promise<void>;
+  onRemoveAdmin: (adminDocId: string, email: string) => Promise<void>;
   onUploadLogo: (dataUrl: string, fileName: string) => void;
   onResetLogo: () => void;
   onToast: (message: string, type?: 'success' | 'warning' | 'error') => void;
@@ -201,7 +211,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
   isCustomDataset,
   isFirebaseSignedIn,
   isCloudAdmin,
+  isSuperAdmin,
+  isCloudSuperAdmin,
   isSyncingCloud,
+  adminsList,
+  isLoadingAdmins,
   externalEditRecordId,
   onClearExternalEdit,
   onAdminTabChange,
@@ -211,6 +225,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onImportExcelDataset,
   onSyncToCloud,
   onSignInGoogle,
+  onAddAdmin,
+  onRemoveAdmin,
   onUploadLogo,
   onResetLogo,
   onToast,
@@ -249,6 +265,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Repository URL input
   const [driveUrlInput, setDriveUrlInput] = useState(repositoryDriveUrl);
+
+  // Manage Admins form state (Super Admin only)
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminName, setNewAdminName] = useState('');
+  const [adminFormError, setAdminFormError] = useState('');
+  const [isSavingAdmin, setIsSavingAdmin] = useState(false);
 
   useEffect(() => {
     setDriveUrlInput(repositoryDriveUrl);
@@ -595,8 +617,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
       <aside className="w-full lg:w-[30%] shrink-0 bg-slate-50/90 border-b lg:border-b-0 lg:border-r border-slate-200 p-5 sm:p-6 flex flex-col gap-5">
         <div className="pb-3 border-b border-slate-200/80">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Admin Settings
+            {isSuperAdmin ? 'Super Admin' : 'Admin Settings'}
           </h2>
+          {isSuperAdmin && (
+            <p className="text-xs text-slate-500 mt-1">
+              {SUPER_ADMIN_EMAIL}
+            </p>
+          )}
         </div>
 
         <nav className="space-y-1.5" aria-label="Admin Settings Navigation">
@@ -653,6 +680,30 @@ export const AdminView: React.FC<AdminViewProps> = ({
             />
             <span>Logo</span>
           </button>
+
+          {isSuperAdmin && (
+            <div className="pt-3 mt-3 border-t border-slate-200/90 space-y-1.5">
+              <div className="px-4 py-1 text-[11px] font-bold tracking-wider uppercase text-slate-500">
+                Super Admin Settings
+              </div>
+              <button
+                type="button"
+                onClick={() => onAdminTabChange('admins')}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                  adminTab === 'admins'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                <ShieldCheck
+                  className={`w-4 h-4 shrink-0 ${
+                    adminTab === 'admins' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+                <span>Manage Admin</span>
+              </button>
+            </div>
+          )}
         </nav>
       </aside>
 
@@ -1616,6 +1667,187 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <span>Login Page &amp; Cover Sheets</span>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* PANE 4: MANAGE ADMINS (SUPER ADMIN ONLY) */}
+        {adminTab === 'admins' && isSuperAdmin && (
+          <div className="space-y-5">
+            <div className="pb-3 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-slate-900">Manage Admin</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Add and manage authorized Google administrator accounts.
+              </p>
+            </div>
+
+            {/* Add Admin Form */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setAdminFormError('');
+                const formattedName = cleanString(newAdminName).replace(
+                  /(^|\s)\S/g,
+                  (ch) => ch.toUpperCase()
+                );
+                const gmailClean = cleanString(newAdminEmail).toLowerCase();
+
+                if (!formattedName || formattedName.length < 2) {
+                  setAdminFormError('Please enter a valid full name.');
+                  return;
+                }
+                if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/.test(gmailClean)) {
+                  setAdminFormError('Please enter a valid @gmail.com address.');
+                  return;
+                }
+                if (!isCloudSuperAdmin) {
+                  onToast(
+                    `Sign in with Google as ${SUPER_ADMIN_EMAIL} to add admins`,
+                    'warning'
+                  );
+                  return;
+                }
+                if (adminsList.some((a) => a.email === gmailClean)) {
+                  setAdminFormError(`${gmailClean} is already an authorized admin.`);
+                  return;
+                }
+
+                setIsSavingAdmin(true);
+                try {
+                  await onAddAdmin(gmailClean, formattedName);
+                  setNewAdminName('');
+                  setNewAdminEmail('');
+                } finally {
+                  setIsSavingAdmin(false);
+                }
+              }}
+              className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 text-xs"
+            >
+              <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <UserPlus className="w-3.5 h-3.5 text-navy-700" />
+                <span>Add Admin</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-4">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={newAdminName}
+                    onChange={(e) => {
+                      const capitalized = e.target.value.replace(
+                        /(^|\s)\S/g,
+                        (ch) => ch.toUpperCase()
+                      );
+                      setNewAdminName(capitalized);
+                      if (adminFormError) setAdminFormError('');
+                    }}
+                    placeholder="e.g., Rajesh Kumar"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-navy-700"
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Gmail *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    pattern="^[a-zA-Z0-9._%+-]+@gmail\.com$"
+                    title="Enter a valid Gmail address ending with @gmail.com"
+                    value={newAdminEmail}
+                    onChange={(e) => {
+                      setNewAdminEmail(e.target.value.trim().toLowerCase());
+                      if (adminFormError) setAdminFormError('');
+                    }}
+                    placeholder="officer@gmail.com"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-navy-700"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={isSavingAdmin}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isSavingAdmin ? 'Adding...' : 'Add Admin'}</span>
+                  </button>
+                </div>
+              </div>
+              {adminFormError && (
+                <p className="text-rose-600 text-xs font-medium">{adminFormError}</p>
+              )}
+            </form>
+
+            {/* Added Admins Table */}
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h4 className="text-xs font-bold tracking-wide text-slate-700">
+                  Added Admins
+                </h4>
+                <span className="text-xs font-mono font-semibold text-navy-900 tabular-nums">
+                  ({adminsList.length})
+                </span>
+              </div>
+
+              {isLoadingAdmins ? (
+                <div className="py-10 px-4 text-center text-xs text-slate-500">
+                  Loading added admins...
+                </div>
+              ) : adminsList.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-bold tracking-wide text-slate-600">
+                        <th className="py-2.5 px-4">Name</th>
+                        <th className="py-2.5 px-4">Gmail</th>
+                        <th className="py-2.5 px-4 w-24">Role</th>
+                        <th className="py-2.5 px-4 w-28">Added</th>
+                        <th className="py-2.5 px-4 w-24 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {adminsList.map((admin) => (
+                        <tr key={admin.id} className="hover:bg-slate-50 transition">
+                          <td className="py-3 px-4 font-semibold text-slate-900">
+                            {admin.name || '—'}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-medium text-navy-900">
+                            {admin.email}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-emerald-700">
+                            Admin
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500 tabular-nums">
+                            {admin.createdAt || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => void onRemoveAdmin(admin.id, admin.email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white hover:bg-rose-50 text-rose-600 border border-slate-300 hover:border-rose-300 text-[11px] font-medium transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Revoke</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="py-10 px-4 text-center text-xs text-slate-500">
+                  {isCloudSuperAdmin
+                    ? 'No admins added yet. Use the Add Admin form above to grant access.'
+                    : `No admins loaded. Sign in with Google as ${SUPER_ADMIN_EMAIL} to add or view admins.`}
+                </div>
+              )}
             </div>
           </div>
         )}

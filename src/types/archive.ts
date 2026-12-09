@@ -23,12 +23,21 @@ export interface ArchiveRecord {
   drive_file_id: string;
 }
 
-export type RoleMode = 'user' | 'admin';
-export type AdminTab = 'addFile' | 'repository' | 'logo';
+export type RoleMode = 'user' | 'admin' | 'superadmin';
+export type AdminTab = 'addFile' | 'repository' | 'logo' | 'admins';
 export type DisplayMode = 'flat' | 'grouped';
 export type StatusFilter = 'ALL' | 'OPEN' | 'CLOSED';
 export type SortColumn = 'subject' | 'comp_no' | 'list_id' | 'financial_year' | 'created_date';
 export type SortDirection = 'asc' | 'desc';
+
+export interface AdminUserEntry {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin';
+  addedBy: string;
+  createdAt?: string;
+}
 
 export interface ToastItem {
   id: string;

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { GripVertical, Search, Shield } from 'lucide-react';
+import { GripVertical, Search, Shield, ShieldCheck } from 'lucide-react';
 import type { RoleMode } from '../types/archive';
 
 interface FloatingRoleSwitcherProps {
@@ -107,6 +107,19 @@ export const FloatingRoleSwitcher: React.FC<FloatingRoleSwitcherProps> = ({
         >
           <Shield className="w-3.5 h-3.5" />
           <span>Admin View</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSwitchRole('superadmin')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
+            role === 'superadmin'
+              ? 'bg-emerald-400 text-navy-950 shadow-sm'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>Super Admin</span>
         </button>
       </div>
     </div>

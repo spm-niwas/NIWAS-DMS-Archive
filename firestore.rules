@@ -28,13 +28,24 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'director@spmniwas.in';
+    function emailToDocId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
     }
 
+    // Hardcoded Super Admin: director@spmniwas.in
+    function isSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'director@spmniwas.in';
+    }
+
+    // Super Admin OR any verified user whose email exists in /admins/{sanitizedEmail}
     function isAdmin() {
-      return isBootstrappedAdmin() ||
-        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isSuperAdmin() || (
+        isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/admins/$(emailToDocId(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/admins/$(emailToDocId(request.auth.token.email))).data.email == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/admins/$(emailToDocId(request.auth.token.email))).data.role == 'admin'
+      );
     }
 
     // ==================== ENTITY VALIDATION BLUEPRINTS ====================
@@ -103,12 +114,16 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidAdminEntry(data, targetUid) {
-      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
-        data.uid is string && data.uid == targetUid && data.uid.size() <= 128 &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+    function isValidAdminEntry(data, targetAdminId) {
+      return data.keys().hasAll(['email', 'name', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'addedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 180 &&
+        data.email == data.email.lower() &&
+        data.email != 'director@spmniwas.in' &&
+        emailToDocId(data.email) == targetAdminId &&
+        data.name is string && data.name.size() <= 120 &&
         data.role is string && data.role == 'admin' &&
+        data.addedBy is string && data.addedBy == request.auth.uid && data.addedBy.size() <= 128 &&
         data.createdAt is timestamp;
     }
 
@@ -193,23 +208,27 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(settingId) && isAdmin();
     }
 
-    match /admins/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (
-        request.auth.uid == userId || isAdmin()
+    match /admins/{adminId} {
+      // Only the Super Admin or the matching admin checking their own email entry can read a single doc
+      allow get: if isSignedIn() && isValidId(adminId) && (
+        isSuperAdmin() ||
+        (isVerifiedUser() && request.auth.token.email is string && adminId == emailToDocId(request.auth.token.email))
       );
-      allow list: if isSignedIn() && isAdmin();
+      // Only Super Admin (director@spmniwas.in) can list all admins
+      allow list: if isSignedIn() && isSuperAdmin();
+      // Only Super Admin can create, update, or revoke admins
       allow create: if isSignedIn() &&
-        isValidId(userId) &&
-        isValidAdminEntry(incoming(), userId) &&
+        isValidId(adminId) &&
+        isValidAdminEntry(incoming(), adminId) &&
         incoming().createdAt == request.time &&
-        isAdmin();
+        isSuperAdmin();
       allow update: if isSignedIn() &&
-        isValidId(userId) &&
-        isValidAdminEntry(incoming(), userId) &&
+        isValidId(adminId) &&
+        isValidAdminEntry(incoming(), adminId) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']) &&
-        isAdmin();
-      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+        incoming().diff(existing()).affectedKeys().hasOnly(['name']) &&
+        isSuperAdmin();
+      allow delete: if isSignedIn() && isValidId(adminId) && isSuperAdmin();
     }
   }
 }

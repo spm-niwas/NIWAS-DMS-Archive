@@ -22,15 +22,19 @@ import {
 } from './data/initialData';
 import { auth, googleProvider } from './firebase';
 import {
-  checkIsUserAdmin,
+  addAdminToCloud,
+  checkUserRoleStatus,
   deleteArchiveRecordFromCloud,
+  fetchAdminsList,
   fetchCloudArchiveState,
+  removeAdminFromCloud,
   saveAppSettingsToCloud,
   saveArchiveRecordToCloud,
   syncBulkArchiveToCloud,
 } from './services/archiveFirestore';
 import type {
   AdminTab,
+  AdminUserEntry,
   ArchiveRecord,
   DisplayMode,
   MasterCategory,
@@ -93,6 +97,9 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [adminsList, setAdminsList] = useState<AdminUserEntry[]>([]);
+  const [isLoadingAdmins, setIsLoadingAdmins] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
@@ -141,23 +148,57 @@ export default function App() {
       setFirebaseUser(user);
       if (user) {
         try {
-          const adminFlag = await checkIsUserAdmin(
-            user.uid,
+          const status = await checkUserRoleStatus(
             user.email,
             user.emailVerified
           );
-          setIsCloudAdmin(adminFlag);
+          setIsCloudAdmin(status.isAdmin);
+          setIsSuperAdmin(status.isSuperAdmin);
         } catch (err) {
           setIsCloudAdmin(false);
+          setIsSuperAdmin(false);
           if (err instanceof Error) setFatalError(err);
         }
       } else {
         setIsCloudAdmin(false);
+        setIsSuperAdmin(false);
+        setAdminsList([]);
       }
       setAuthReady(true);
     });
     return () => unsubscribe();
   }, []);
+
+  // Load authorized admins list when signed in as Super Admin
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isSuperAdmin) {
+      setAdminsList([]);
+      return;
+    }
+    let cancelled = false;
+    const loadAdmins = async () => {
+      setIsLoadingAdmins(true);
+      try {
+        const list = await fetchAdminsList();
+        if (!cancelled) setAdminsList(list);
+      } catch (err) {
+        if (!cancelled && err instanceof Error) setFatalError(err);
+      } finally {
+        if (!cancelled) setIsLoadingAdmins(false);
+      }
+    };
+    void loadAdmins();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, firebaseUser, isSuperAdmin]);
+
+  // Reset Manage Admins tab when switching out of Super Admin view
+  useEffect(() => {
+    if (role !== 'superadmin' && adminTab === 'admins') {
+      setAdminTab('addFile');
+    }
+  }, [role, adminTab]);
 
   // Load archive data from Firestore once auth is ready & user is signed in
   useEffect(() => {
@@ -355,7 +396,7 @@ export default function App() {
 
   const handleEditFromDrawer = (recordId: number) => {
     setActiveDrawerRecordId(null);
-    if (role === 'admin') {
+    if (role === 'admin' || role === 'superadmin') {
       setExternalAdminEditId(recordId);
     } else {
       setModalRecordId(recordId);
@@ -543,6 +584,32 @@ export default function App() {
     }
   };
 
+  const handleAddAdmin = async (email: string, name: string) => {
+    if (!firebaseUser || !isSuperAdmin) return;
+    try {
+      const created = await addAdminToCloud(email, name, firebaseUser.uid);
+      setAdminsList((prev) =>
+        [...prev.filter((a) => a.id !== created.id), created].sort((a, b) =>
+          a.email.localeCompare(b.email)
+        )
+      );
+      showToast(`Granted Admin access to ${created.email}`);
+    } catch (err) {
+      if (err instanceof Error) setFatalError(err);
+    }
+  };
+
+  const handleRemoveAdmin = async (adminDocId: string, email: string) => {
+    if (!firebaseUser || !isSuperAdmin) return;
+    try {
+      await removeAdminFromCloud(adminDocId);
+      setAdminsList((prev) => prev.filter((a) => a.id !== adminDocId));
+      showToast(`Revoked Admin access for ${email}`, 'warning');
+    } catch (err) {
+      if (err instanceof Error) setFatalError(err);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-navy-900">
       <Header
@@ -550,6 +617,7 @@ export default function App() {
         brandLogoDataUrl={brandLogoDataUrl}
         firebaseUser={firebaseUser}
         isCloudAdmin={isCloudAdmin}
+        isSuperAdmin={isSuperAdmin}
         onSignInGoogle={() => void handleSignInGoogle()}
         onSignOut={() => void handleSignOut()}
       />
@@ -588,7 +656,11 @@ export default function App() {
             isCustomDataset={isCustomDataset}
             isFirebaseSignedIn={Boolean(firebaseUser)}
             isCloudAdmin={isCloudAdmin}
+            isSuperAdmin={role === 'superadmin'}
+            isCloudSuperAdmin={isSuperAdmin}
             isSyncingCloud={isSyncingCloud}
+            adminsList={adminsList}
+            isLoadingAdmins={isLoadingAdmins}
             externalEditRecordId={externalAdminEditId}
             onClearExternalEdit={() => setExternalAdminEditId(null)}
             onAdminTabChange={setAdminTab}
@@ -600,6 +672,8 @@ export default function App() {
             }
             onSyncToCloud={() => void handleSyncToCloud()}
             onSignInGoogle={() => void handleSignInGoogle()}
+            onAddAdmin={handleAddAdmin}
+            onRemoveAdmin={handleRemoveAdmin}
             onUploadLogo={(dataUrl, name) => void handleUploadLogo(dataUrl, name)}
             onResetLogo={() => void handleResetLogo()}
             onToast={showToast}
@@ -634,7 +708,10 @@ export default function App() {
         }}
       />
 
-      <FloatingRoleSwitcher role={role} onSwitchRole={setRole} />
+      <FloatingRoleSwitcher
+        role={role}
+        onSwitchRole={setRole}
+      />
 
       {/* Toast Notification Stack */}
       <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">

@@ -211,27 +211,32 @@
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Authorized administrator roster entry.",
+      "description": "Authorized administrator managed by the Super Admin (director@spmniwas.in).",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "maxLength": 128
-        },
         "email": {
           "type": "string",
+          "minLength": 5,
           "maxLength": 180
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
         },
         "role": {
           "type": "string",
           "enum": ["admin"]
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128
         },
         "createdAt": {
           "type": "string",
           "format": "date-time"
         }
       },
-      "required": ["uid", "email", "role", "createdAt"]
+      "required": ["email", "name", "role", "addedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -247,9 +252,9 @@
       "schema": { "$ref": "#/entities/AppSettings" },
       "description": "Global DMS configuration (Drive folder URL and institutional branding)."
     },
-    "/admins/{userId}": {
+    "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Admin role assignment documents."
+      "description": "Email-keyed admin roster managed exclusively by Super Admin director@spmniwas.in."
     }
   }
 }

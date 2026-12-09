@@ -8,6 +8,7 @@ interface HeaderProps {
   brandLogoDataUrl: string;
   firebaseUser: User | null;
   isCloudAdmin: boolean;
+  isSuperAdmin: boolean;
   onSignInGoogle: () => void;
   onSignOut: () => void;
 }
@@ -17,6 +18,7 @@ export const Header: React.FC<HeaderProps> = ({
   brandLogoDataUrl,
   firebaseUser,
   isCloudAdmin,
+  isSuperAdmin,
   onSignInGoogle,
   onSignOut,
 }) => {
@@ -115,11 +117,17 @@ export const Header: React.FC<HeaderProps> = ({
                         {displayEmail}
                       </div>
                       <div className="text-[11px] font-medium text-slate-500 mt-0.5">
-                        {role === 'admin' ? 'Administrator' : 'User'}
+                        {role === 'superadmin' || isSuperAdmin
+                          ? 'Super Admin'
+                          : role === 'admin'
+                            ? 'Administrator'
+                            : 'User'}
                         {firebaseUser
-                          ? isCloudAdmin
-                            ? ' · Cloud Admin Sync'
-                            : ' · Cloud Connected'
+                          ? isSuperAdmin
+                            ? ' · Full Control'
+                            : isCloudAdmin
+                              ? ' · Cloud Admin Sync'
+                              : ' · Cloud Connected'
                           : ' · Local Preview'}
                       </div>
                     </div>
