@@ -202,12 +202,21 @@ export default function App() {
     };
   }, [authReady, firebaseUser, isSuperAdmin]);
 
-  // Reset role-specific admin tabs when switching roles
+  // Keep active adminTab valid for the current role
   useEffect(() => {
-    if (role !== 'superadmin' && adminTab === 'admins') {
-      setAdminTab('addFile');
+    if (
+      role === 'superadmin' &&
+      adminTab !== 'repository' &&
+      adminTab !== 'logo' &&
+      adminTab !== 'admins'
+    ) {
+      setAdminTab('repository');
     }
-    if (role !== 'admin' && adminTab === 'users') {
+    if (
+      role === 'admin' &&
+      adminTab !== 'addFile' &&
+      adminTab !== 'users'
+    ) {
       setAdminTab('addFile');
     }
   }, [role, adminTab]);
@@ -447,7 +456,7 @@ export default function App() {
 
   const handleEditFromDrawer = (recordId: number) => {
     setActiveDrawerRecordId(null);
-    if (role === 'admin' || role === 'superadmin') {
+    if (role === 'admin') {
       setExternalAdminEditId(recordId);
     } else {
       setModalRecordId(recordId);

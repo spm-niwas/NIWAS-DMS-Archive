@@ -638,65 +638,28 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
 
         <nav className="space-y-1.5" aria-label="Admin Settings Navigation">
-          <button
-            type="button"
-            onClick={() => {
-              onAdminTabChange('addFile');
-              setManageMode('list');
-            }}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
-              adminTab === 'addFile'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-700 hover:bg-slate-200/70'
-            }`}
-          >
-            <FilePlus2
-              className={`w-4 h-4 shrink-0 ${
-                adminTab === 'addFile' ? 'text-amber-300' : 'text-slate-500'
-              }`}
-            />
-            <span>Manage Files</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onAdminTabChange('repository')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
-              adminTab === 'repository'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-700 hover:bg-slate-200/70'
-            }`}
-          >
-            <FolderOpen
-              className={`w-4 h-4 shrink-0 ${
-                adminTab === 'repository' ? 'text-amber-300' : 'text-slate-500'
-              }`}
-            />
-            <span>Google Drive Repository</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onAdminTabChange('logo')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
-              adminTab === 'logo'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-700 hover:bg-slate-200/70'
-            }`}
-          >
-            <ImageIcon
-              className={`w-4 h-4 shrink-0 ${
-                adminTab === 'logo' ? 'text-amber-300' : 'text-slate-500'
-              }`}
-            />
-            <span>Logo</span>
-          </button>
-
           {!isSuperAdmin && (
-            <div className="pt-3 mt-3 border-t border-slate-200/90 space-y-1.5">
-              <div className="px-4 py-1 text-[11px] font-bold tracking-wider uppercase text-slate-500">
-                User Settings
-              </div>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onAdminTabChange('addFile');
+                  setManageMode('list');
+                }}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                  adminTab === 'addFile'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                <FilePlus2
+                  className={`w-4 h-4 shrink-0 ${
+                    adminTab === 'addFile' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+                <span>Manage Files</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => onAdminTabChange('users')}
@@ -713,14 +676,45 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 />
                 <span>Manage Users</span>
               </button>
-            </div>
+            </>
           )}
 
           {isSuperAdmin && (
-            <div className="pt-3 mt-3 border-t border-slate-200/90 space-y-1.5">
-              <div className="px-4 py-1 text-[11px] font-bold tracking-wider uppercase text-slate-500">
-                Super Admin Settings
-              </div>
+            <>
+              <button
+                type="button"
+                onClick={() => onAdminTabChange('repository')}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                  adminTab === 'repository'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                <FolderOpen
+                  className={`w-4 h-4 shrink-0 ${
+                    adminTab === 'repository' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+                <span>Google Drive Repository</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onAdminTabChange('logo')}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                  adminTab === 'logo'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                <ImageIcon
+                  className={`w-4 h-4 shrink-0 ${
+                    adminTab === 'logo' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+                <span>Logo</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => onAdminTabChange('admins')}
@@ -737,15 +731,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 />
                 <span>Manage Admin</span>
               </button>
-            </div>
+            </>
           )}
         </nav>
       </aside>
 
       {/* RIGHT WORKSPACE PANE (70% Width on Desktop) */}
       <div className="w-full lg:w-[70%] flex-1 p-5 sm:p-6 lg:p-8 bg-white overflow-x-hidden">
-        {/* PANE 1: MANAGE FILES */}
-        {adminTab === 'addFile' && (
+        {/* PANE 1: MANAGE FILES (ADMIN ONLY) */}
+        {adminTab === 'addFile' && !isSuperAdmin && (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
               <div>
@@ -1464,8 +1458,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </div>
         )}
 
-        {/* PANE 2: GOOGLE DRIVE REPOSITORY */}
-        {adminTab === 'repository' && (
+        {/* PANE 2: GOOGLE DRIVE REPOSITORY (SUPER ADMIN ONLY) */}
+        {adminTab === 'repository' && isSuperAdmin && (
           <div className="space-y-4">
             <div className="pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-slate-900">
@@ -1620,8 +1614,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </div>
         )}
 
-        {/* PANE 3: LOGO BRANDING */}
-        {adminTab === 'logo' && (
+        {/* PANE 3: LOGO BRANDING (SUPER ADMIN ONLY) */}
+        {adminTab === 'logo' && isSuperAdmin && (
           <div className="space-y-5">
             <div className="pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-slate-900">Logo</h3>
