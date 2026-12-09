@@ -65,26 +65,41 @@ function sanitizeSubject(val: unknown, fallbackId: number): string {
 export async function checkUserRoleStatus(
   email: string | null,
   emailVerified: boolean
-): Promise<{ isAdmin: boolean; isSuperAdmin: boolean }> {
+): Promise<{ isRegistered: boolean; isAdmin: boolean; isSuperAdmin: boolean }> {
   if (!email || !emailVerified) {
-    return { isAdmin: false, isSuperAdmin: false };
+    return { isRegistered: false, isAdmin: false, isSuperAdmin: false };
   }
   const normalized = email.trim().toLowerCase();
   if (normalized === SUPER_ADMIN_EMAIL) {
-    return { isAdmin: true, isSuperAdmin: true };
+    return { isRegistered: true, isAdmin: true, isSuperAdmin: true };
   }
-  const adminDocId = emailToDocId(normalized);
-  const path = `${ADMINS_COLLECTION}/${adminDocId}`;
+  const docId = emailToDocId(normalized);
+  const adminPath = `${ADMINS_COLLECTION}/${docId}`;
   try {
-    const snap = await getDoc(doc(db, ADMINS_COLLECTION, adminDocId));
-    const data = snap.data();
+    const adminSnap = await getDoc(doc(db, ADMINS_COLLECTION, docId));
+    const adminData = adminSnap.data();
     const isDesignatedAdmin =
-      snap.exists() &&
-      data?.email === normalized &&
-      data?.role === 'admin';
-    return { isAdmin: isDesignatedAdmin, isSuperAdmin: false };
+      adminSnap.exists() &&
+      adminData?.email === normalized &&
+      adminData?.role === 'admin';
+    if (isDesignatedAdmin) {
+      return { isRegistered: true, isAdmin: true, isSuperAdmin: false };
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
+    handleFirestoreError(error, OperationType.GET, adminPath);
+  }
+
+  const userPath = `${USERS_COLLECTION}/${docId}`;
+  try {
+    const userSnap = await getDoc(doc(db, USERS_COLLECTION, docId));
+    const userData = userSnap.data();
+    const isDesignatedUser =
+      userSnap.exists() &&
+      userData?.email === normalized &&
+      userData?.role === 'user';
+    return { isRegistered: isDesignatedUser, isAdmin: false, isSuperAdmin: false };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, userPath);
   }
 }
 

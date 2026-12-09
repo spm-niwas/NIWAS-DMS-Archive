@@ -41,10 +41,8 @@ import type {
   AdminUserEntry,
   AppUserEntry,
   ArchiveRecord,
-  DisplayMode,
   MasterCategory,
   RoleMode,
-  StatusFilter,
   ToastItem,
 } from './types/archive';
 
@@ -65,6 +63,10 @@ function readStoredJson<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
+
+const isDesignView =
+  import.meta.env.DEV &&
+  (typeof window === 'undefined' || !window.location.hostname.startsWith('ais-pre-'));
 
 export default function App() {
   const [records, setRecords] = useState<ArchiveRecord[]>(() =>
@@ -101,6 +103,7 @@ export default function App() {
   // Firebase Auth & Cloud Sync state
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isRegisteredUser, setIsRegisteredUser] = useState(false);
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [adminsList, setAdminsList] = useState<AdminUserEntry[]>([]);
@@ -111,20 +114,15 @@ export default function App() {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
-  const [role, setRole] = useState<RoleMode>('user');
+  const [role, setRole] = useState<RoleMode>('login');
   const [adminTab, setAdminTab] = useState<AdminTab>('addFile');
   const [datasetSourceLabel, setDatasetSourceLabel] = useState(
     'Sample Register Loaded'
   );
   const [isCustomDataset, setIsCustomDataset] = useState(false);
 
-  // User View Filters
-  const [selectedListId, setSelectedListId] = useState<number | 'ALL'>('ALL');
+  // User View Search
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFy, setSelectedFy] = useState('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('ALL');
-  const [displayMode, setDisplayMode] = useState<DisplayMode>('flat');
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
 
   // Drawer & Modal State
   const [activeDrawerRecordId, setActiveDrawerRecordId] = useState<number | null>(null);
@@ -153,25 +151,60 @@ export default function App() {
   // Subscribe to Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
       if (user) {
         try {
           const status = await checkUserRoleStatus(
             user.email,
             user.emailVerified
           );
+          if (!status.isRegistered) {
+            await signOut(auth);
+            setFirebaseUser(null);
+            setIsRegisteredUser(false);
+            setIsCloudAdmin(false);
+            setIsSuperAdmin(false);
+            setAdminsList([]);
+            setUsersList([]);
+            setRole('login');
+            setAuthReady(true);
+            return;
+          }
+          setFirebaseUser(user);
+          setIsRegisteredUser(true);
           setIsCloudAdmin(status.isAdmin);
           setIsSuperAdmin(status.isSuperAdmin);
+          setRole((prev) => {
+            if (prev === 'login') {
+              return status.isSuperAdmin
+                ? 'superadmin'
+                : status.isAdmin
+                  ? 'admin'
+                  : 'user';
+            }
+            if (!status.isSuperAdmin && prev === 'superadmin') {
+              return status.isAdmin ? 'admin' : 'user';
+            }
+            if (!status.isAdmin && prev === 'admin') {
+              return 'user';
+            }
+            return prev;
+          });
         } catch (err) {
+          setFirebaseUser(null);
+          setIsRegisteredUser(false);
           setIsCloudAdmin(false);
           setIsSuperAdmin(false);
+          setRole('login');
           if (err instanceof Error) setFatalError(err);
         }
       } else {
+        setFirebaseUser(null);
+        setIsRegisteredUser(false);
         setIsCloudAdmin(false);
         setIsSuperAdmin(false);
         setAdminsList([]);
         setUsersList([]);
+        setRole((prev) => (isDesignView && prev !== 'login' ? prev : 'login'));
       }
       setAuthReady(true);
     });
@@ -245,9 +278,9 @@ export default function App() {
     };
   }, [authReady, firebaseUser, isCloudAdmin]);
 
-  // Load archive data from Firestore once auth is ready & user is signed in
+  // Load archive data from Firestore once auth is ready & user is registered
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
+    if (!authReady || !firebaseUser || !isRegisteredUser) return;
     let cancelled = false;
 
     const loadFromCloud = async () => {
@@ -284,7 +317,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, firebaseUser, isCloudAdmin]);
+  }, [authReady, firebaseUser, isRegisteredUser, isCloudAdmin]);
 
   // Sync Favicon whenever custom brand logo changes
   useEffect(() => {
@@ -349,6 +382,21 @@ export default function App() {
         cred.user.email,
         cred.user.emailVerified
       );
+      if (!status.isRegistered) {
+        await signOut(auth);
+        setFirebaseUser(null);
+        setIsRegisteredUser(false);
+        setIsCloudAdmin(false);
+        setIsSuperAdmin(false);
+        setRole('login');
+        showToast(
+          `Access denied: ${cred.user.email || 'this account'} is not registered. Ask an Admin or Super Admin to add your Gmail.`,
+          'error'
+        );
+        return;
+      }
+      setFirebaseUser(cred.user);
+      setIsRegisteredUser(true);
       setIsCloudAdmin(status.isAdmin);
       setIsSuperAdmin(status.isSuperAdmin);
       const targetRole: RoleMode = status.isSuperAdmin
@@ -379,24 +427,16 @@ export default function App() {
         // Ignore signOut error
       }
     }
+    setFirebaseUser(null);
+    setIsRegisteredUser(false);
+    setIsCloudAdmin(false);
+    setIsSuperAdmin(false);
     setRole('login');
     showToast('Signed out — returned to Login view');
   };
 
-  const handleToggleGroup = (key: string) => {
-    setExpandedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
   const handleClearFilters = () => {
-    setSelectedListId('ALL');
     setSearchQuery('');
-    setSelectedFy('ALL');
-    setSelectedStatus('ALL');
   };
 
   const handleSaveRecord = async (payload: ArchiveRecord, isEdit: boolean) => {
@@ -500,7 +540,6 @@ export default function App() {
       setMasterCategories(nextCategories);
     }
     setRecords(nextRecords);
-    setSelectedListId('ALL');
     setIsCustomDataset(true);
     setDatasetSourceLabel(
       `Loaded "${fileName}" (${nextRecords.length} Sanitized Records)`
@@ -696,12 +735,16 @@ export default function App() {
     }
   };
 
+  const isAuthenticatedAppView =
+    role !== 'login' &&
+    (isDesignView || (authReady && Boolean(firebaseUser) && isRegisteredUser));
+
   return (
     <div className="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-navy-900">
-      {role === 'login' ? (
+      {!isAuthenticatedAppView ? (
         <LoginView
           brandLogoDataUrl={brandLogoDataUrl}
-          isSigningIn={isSigningIn}
+          isSigningIn={!authReady || isSigningIn}
           onSignInGoogle={() => void handleSignInGoogle()}
         />
       ) : (
@@ -717,25 +760,14 @@ export default function App() {
           />
 
           <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
-            {role === 'user' ? (
+            {role === 'user' || (!isDesignView && !isCloudAdmin) ? (
               <UserView
                 records={records}
                 masterCategories={masterCategories}
-                selectedListId={selectedListId}
                 searchQuery={searchQuery}
-                selectedFy={selectedFy}
-                selectedStatus={selectedStatus}
-                displayMode={displayMode}
-                expandedGroups={expandedGroups}
-                onSelectListId={setSelectedListId}
                 onSearchChange={setSearchQuery}
-                onFyChange={setSelectedFy}
-                onStatusChange={setSelectedStatus}
-                onDisplayModeChange={setDisplayMode}
-                onToggleGroup={handleToggleGroup}
                 onClearFilters={handleClearFilters}
                 onOpenDrawer={(id) => setActiveDrawerRecordId(id)}
-                onExportExcel={handleExportExcel}
               />
             ) : (
               <AdminView
@@ -750,7 +782,7 @@ export default function App() {
                 isCustomDataset={isCustomDataset}
                 isFirebaseSignedIn={Boolean(firebaseUser)}
                 isCloudAdmin={isCloudAdmin}
-                isSuperAdmin={role === 'superadmin'}
+                isSuperAdmin={role === 'superadmin' && (isDesignView || isSuperAdmin)}
                 isCloudSuperAdmin={isSuperAdmin}
                 isSyncingCloud={isSyncingCloud}
                 adminsList={adminsList}
@@ -808,10 +840,9 @@ export default function App() {
         </>
       )}
 
-      <FloatingRoleSwitcher
-        role={role}
-        onSwitchRole={setRole}
-      />
+      {isDesignView && (
+        <FloatingRoleSwitcher role={role} onSwitchRole={setRole} />
+      )}
 
       {/* Toast Notification Stack */}
       <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">

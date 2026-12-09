@@ -48,6 +48,17 @@ service cloud.firestore {
       );
     }
 
+    // Any Admin/Super Admin OR verified user whose email exists in /users/{sanitizedEmail}
+    function isRegisteredUser() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/users/$(emailToDocId(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/users/$(emailToDocId(request.auth.token.email))).data.email == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/users/$(emailToDocId(request.auth.token.email))).data.role == 'user'
+      );
+    }
+
     // ==================== ENTITY VALIDATION BLUEPRINTS ====================
     function isValidArchiveRecord(data) {
       return data.keys().hasAll([
@@ -144,10 +155,10 @@ service cloud.firestore {
 
     match /archive_records/{recordId} {
       allow get: if isSignedIn() && isValidId(recordId) && (
-        existing().visibility == 'public' || isAdmin()
+        isAdmin() || (isRegisteredUser() && existing().visibility == 'public')
       );
       allow list: if isSignedIn() && (
-        existing().visibility == 'public' || isAdmin()
+        isAdmin() || (isRegisteredUser() && existing().visibility == 'public')
       );
       allow create: if isSignedIn() &&
         isValidId(recordId) &&
@@ -172,10 +183,10 @@ service cloud.firestore {
 
     match /master_categories/{categoryId} {
       allow get: if isSignedIn() && isValidId(categoryId) && (
-        existing().visibleToUsers == true || isAdmin()
+        isAdmin() || (isRegisteredUser() && existing().visibleToUsers == true)
       );
       allow list: if isSignedIn() && (
-        existing().visibleToUsers == true || isAdmin()
+        isAdmin() || (isRegisteredUser() && existing().visibleToUsers == true)
       );
       allow create: if isSignedIn() &&
         isValidId(categoryId) &&
@@ -197,10 +208,10 @@ service cloud.firestore {
 
     match /app_settings/{settingId} {
       allow get: if isSignedIn() && isValidId(settingId) && (
-        existing().isPublicConfig == true || isAdmin()
+        isAdmin() || (isRegisteredUser() && existing().isPublicConfig == true)
       );
       allow list: if isSignedIn() && (
-        existing().isPublicConfig == true || isAdmin()
+        isAdmin() || (isRegisteredUser() && existing().isPublicConfig == true)
       );
       allow create: if isSignedIn() &&
         isValidId(settingId) &&
