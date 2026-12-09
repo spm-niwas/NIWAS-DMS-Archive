@@ -182,7 +182,6 @@ export default function App() {
   const [isLoadingAdmins, setIsLoadingAdmins] = useState(false);
   const [usersList, setUsersList] = useState<AppUserEntry[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
-  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
@@ -679,7 +678,6 @@ export default function App() {
     );
 
     if (firebaseUser && effectiveIsCloudAdmin) {
-      setIsSyncingCloud(true);
       try {
         await syncBulkArchiveToCloud(
           nextRecords,
@@ -694,36 +692,7 @@ export default function App() {
         showToast(`Synced ${nextRecords.length} records to Firestore`);
       } catch (err) {
         if (err instanceof Error) setFatalError(err);
-      } finally {
-        setIsSyncingCloud(false);
       }
-    }
-  };
-
-  const handleSyncToCloud = async () => {
-    if (!firebaseUser || !effectiveIsCloudAdmin) {
-      showToast('Sign in as director@spmniwas.in to sync to Firestore', 'warning');
-      return;
-    }
-    setIsSyncingCloud(true);
-    try {
-      await syncBulkArchiveToCloud(
-        records,
-        masterCategories,
-        {
-          repositoryDriveUrl,
-          brandLogoDataUrl,
-          brandLogoFileName,
-        },
-        firebaseUser.uid
-      );
-      setIsCustomDataset(true);
-      setDatasetSourceLabel(`Cloud Firestore (${records.length} Synced Records)`);
-      showToast(`Synced ${records.length} records and categories to Firestore`);
-    } catch (err) {
-      if (err instanceof Error) setFatalError(err);
-    } finally {
-      setIsSyncingCloud(false);
     }
   };
 
@@ -913,13 +882,11 @@ export default function App() {
                 brandLogoFileName={brandLogoFileName}
                 datasetSourceLabel={datasetSourceLabel}
                 isCustomDataset={isCustomDataset}
-                isFirebaseSignedIn={Boolean(firebaseUser)}
                 isCloudAdmin={effectiveIsCloudAdmin}
                 isSuperAdmin={
                   effectiveRole === 'superadmin' && (isDesignView || effectiveIsSuperAdmin)
                 }
                 isCloudSuperAdmin={effectiveIsSuperAdmin}
-                isSyncingCloud={isSyncingCloud}
                 adminsList={adminsList}
                 isLoadingAdmins={isLoadingAdmins}
                 usersList={usersList}
@@ -934,8 +901,6 @@ export default function App() {
                 onImportExcelDataset={(nextRecs, nextCats, fileName) =>
                   void handleImportExcelDataset(nextRecs, nextCats, fileName)
                 }
-                onSyncToCloud={() => void handleSyncToCloud()}
-                onSignInGoogle={() => void handleSignInGoogle()}
                 onAddAdmin={handleAddAdmin}
                 onRemoveAdmin={handleRemoveAdmin}
                 onAddUser={handleAddUser}

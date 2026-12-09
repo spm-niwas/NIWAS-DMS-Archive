@@ -7,7 +7,6 @@ import {
   ArrowUpDown,
   Bookmark,
   ChevronDown,
-  Cloud,
   CloudUpload,
   Download,
   ExternalLink,
@@ -23,7 +22,6 @@ import {
   LogIn,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -58,11 +56,9 @@ interface AdminViewProps {
   brandLogoFileName: string;
   datasetSourceLabel: string;
   isCustomDataset: boolean;
-  isFirebaseSignedIn: boolean;
   isCloudAdmin: boolean;
   isSuperAdmin: boolean;
   isCloudSuperAdmin: boolean;
-  isSyncingCloud: boolean;
   adminsList: AdminUserEntry[];
   isLoadingAdmins: boolean;
   usersList: AppUserEntry[];
@@ -79,8 +75,6 @@ interface AdminViewProps {
     nextCategories: MasterCategory[] | null,
     fileName: string
   ) => void;
-  onSyncToCloud: () => void;
-  onSignInGoogle: () => void;
   onAddAdmin: (email: string, name: string) => Promise<void>;
   onRemoveAdmin: (adminDocId: string, email: string) => Promise<void>;
   onAddUser: (email: string, name: string) => Promise<void>;
@@ -216,11 +210,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   brandLogoFileName,
   datasetSourceLabel,
   isCustomDataset,
-  isFirebaseSignedIn,
   isCloudAdmin,
   isSuperAdmin,
   isCloudSuperAdmin,
-  isSyncingCloud,
   adminsList,
   isLoadingAdmins,
   usersList,
@@ -233,8 +225,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onDeleteRecord,
   onSaveDriveUrl,
   onImportExcelDataset,
-  onSyncToCloud,
-  onSignInGoogle,
   onAddAdmin,
   onRemoveAdmin,
   onAddUser,
@@ -1577,52 +1567,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   className="hidden"
                 />
               </label>
-            </div>
-
-            {/* Cloud Database Sync (Firebase Firestore) */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                    <Cloud className="w-3.5 h-3.5 text-navy-700" />
-                    <span>Firebase Cloud Persistence</span>
-                  </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {isFirebaseSignedIn
-                      ? isCloudAdmin
-                        ? 'Signed in as Cloud Administrator. Changes save automatically to Firestore.'
-                        : 'Signed in as standard user. Only verified admins can write to Firestore.'
-                      : 'Sign in with Google as director@spmniwas.in to sync records across devices.'}
-                  </p>
-                </div>
-
-                {isFirebaseSignedIn ? (
-                  <button
-                    type="button"
-                    disabled={!isCloudAdmin || isSyncingCloud}
-                    onClick={onSyncToCloud}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-semibold transition shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${isSyncingCloud ? 'animate-spin' : ''}`}
-                    />
-                    <span>
-                      {isSyncingCloud
-                        ? 'Syncing...'
-                        : 'Sync Current Register to Firestore'}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onSignInGoogle}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition shrink-0 cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Sign in with Google</span>
-                  </button>
-                )}
-              </div>
             </div>
           </div>
         )}
