@@ -1,0 +1,666 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type User,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import * as XLSX from 'xlsx';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AdminView } from './components/AdminView';
+import { DocumentDrawer } from './components/DocumentDrawer';
+import { FloatingRoleSwitcher } from './components/FloatingRoleSwitcher';
+import { Header } from './components/Header';
+import { RecordModal } from './components/RecordModal';
+import { UserView } from './components/UserView';
+import {
+  DEFAULT_DRIVE_FOLDER_URL,
+  INITIAL_MASTER_CATEGORIES,
+  INITIAL_RECORDS,
+  cleanString,
+  getCategoryById,
+} from './data/initialData';
+import { auth, googleProvider } from './firebase';
+import {
+  checkIsUserAdmin,
+  deleteArchiveRecordFromCloud,
+  fetchCloudArchiveState,
+  saveAppSettingsToCloud,
+  saveArchiveRecordToCloud,
+  syncBulkArchiveToCloud,
+} from './services/archiveFirestore';
+import type {
+  AdminTab,
+  ArchiveRecord,
+  DisplayMode,
+  MasterCategory,
+  RoleMode,
+  StatusFilter,
+  ToastItem,
+} from './types/archive';
+
+const STORAGE_KEYS = {
+  RECORDS: 'spmniwas_archive_records_v1',
+  CATEGORIES: 'spmniwas_master_categories_v1',
+  DRIVE_URL: 'spmniwas_drive_folder_url_v1',
+  BRAND_LOGO: 'spmniwas_brand_logo',
+  BRAND_LOGO_NAME: 'spmniwas_brand_logo_name',
+};
+
+function readStoredJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [records, setRecords] = useState<ArchiveRecord[]>(() =>
+    readStoredJson<ArchiveRecord[]>(STORAGE_KEYS.RECORDS, INITIAL_RECORDS)
+  );
+  const [masterCategories, setMasterCategories] = useState<MasterCategory[]>(() =>
+    readStoredJson<MasterCategory[]>(
+      STORAGE_KEYS.CATEGORIES,
+      INITIAL_MASTER_CATEGORIES
+    )
+  );
+  const [repositoryDriveUrl, setRepositoryDriveUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.DRIVE_URL) || DEFAULT_DRIVE_FOLDER_URL;
+    } catch {
+      return DEFAULT_DRIVE_FOLDER_URL;
+    }
+  });
+  const [brandLogoDataUrl, setBrandLogoDataUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.BRAND_LOGO) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [brandLogoFileName, setBrandLogoFileName] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.BRAND_LOGO_NAME) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  // Firebase Auth & Cloud Sync state
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+
+  const [role, setRole] = useState<RoleMode>('user');
+  const [adminTab, setAdminTab] = useState<AdminTab>('addFile');
+  const [datasetSourceLabel, setDatasetSourceLabel] = useState(
+    'Sample Register Loaded'
+  );
+  const [isCustomDataset, setIsCustomDataset] = useState(false);
+
+  // User View Filters
+  const [selectedListId, setSelectedListId] = useState<number | 'ALL'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedFy, setSelectedFy] = useState('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('ALL');
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('flat');
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
+
+  // Drawer & Modal State
+  const [activeDrawerRecordId, setActiveDrawerRecordId] = useState<number | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalRecordId, setModalRecordId] = useState<number | null>(null);
+  const [externalAdminEditId, setExternalAdminEditId] = useState<number | null>(null);
+
+  // Toast Notifications
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  if (fatalError) {
+    throw fatalError;
+  }
+
+  const showToast = useCallback(
+    (message: string, type: 'success' | 'warning' | 'error' = 'success') => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev, { id, message, type }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3200);
+    },
+    []
+  );
+
+  // Subscribe to Firebase Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        try {
+          const adminFlag = await checkIsUserAdmin(
+            user.uid,
+            user.email,
+            user.emailVerified
+          );
+          setIsCloudAdmin(adminFlag);
+        } catch (err) {
+          setIsCloudAdmin(false);
+          if (err instanceof Error) setFatalError(err);
+        }
+      } else {
+        setIsCloudAdmin(false);
+      }
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Load archive data from Firestore once auth is ready & user is signed in
+  useEffect(() => {
+    if (!authReady || !firebaseUser) return;
+    let cancelled = false;
+
+    const loadFromCloud = async () => {
+      try {
+        const cloud = await fetchCloudArchiveState(isCloudAdmin);
+        if (cancelled) return;
+        if (cloud.categories.length > 0) {
+          setMasterCategories(cloud.categories);
+        }
+        if (cloud.records.length > 0) {
+          setRecords(cloud.records);
+          setIsCustomDataset(true);
+          setDatasetSourceLabel(
+            `Cloud Firestore (${cloud.records.length} Synced Records)`
+          );
+        }
+        if (cloud.settings) {
+          if (cloud.settings.repositoryDriveUrl) {
+            setRepositoryDriveUrl(cloud.settings.repositoryDriveUrl);
+          }
+          if (cloud.settings.brandLogoDataUrl) {
+            setBrandLogoDataUrl(cloud.settings.brandLogoDataUrl);
+            setBrandLogoFileName(cloud.settings.brandLogoFileName);
+          }
+        }
+      } catch (err) {
+        if (!cancelled && err instanceof Error) {
+          setFatalError(err);
+        }
+      }
+    };
+
+    void loadFromCloud();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, firebaseUser, isCloudAdmin]);
+
+  // Sync Favicon whenever custom brand logo changes
+  useEffect(() => {
+    let faviconEl = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+    if (brandLogoDataUrl) {
+      if (!faviconEl) {
+        faviconEl = document.createElement('link');
+        faviconEl.rel = 'icon';
+        document.head.appendChild(faviconEl);
+      }
+      faviconEl.href = brandLogoDataUrl;
+    } else if (faviconEl) {
+      faviconEl.remove();
+    }
+  }, [brandLogoDataUrl]);
+
+  // Persist local cache
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [records]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(masterCategories));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [masterCategories]);
+
+  const addedRecordIds = useMemo(() => records.map((r) => r.id), [records]);
+
+  const activeDrawerRecord = useMemo(
+    () =>
+      activeDrawerRecordId !== null
+        ? records.find((r) => Number(r.id) === Number(activeDrawerRecordId)) || null
+        : null,
+    [records, activeDrawerRecordId]
+  );
+
+  const modalRecord = useMemo(
+    () =>
+      modalRecordId !== null
+        ? records.find((r) => Number(r.id) === Number(modalRecordId)) || null
+        : null,
+    [records, modalRecordId]
+  );
+
+  const nextId = useMemo(
+    () => (records.length ? Math.max(...records.map((r) => Number(r.id))) + 1 : 1),
+    [records]
+  );
+
+  const handleSignInGoogle = async () => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      showToast(`Signed in as ${cred.user.email || cred.user.displayName || 'User'}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sign-in cancelled';
+      showToast(
+        msg.includes('popup-closed')
+          ? 'Google sign-in popup was closed'
+          : 'Could not complete Google sign-in',
+        'warning'
+      );
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (firebaseUser) {
+      try {
+        await signOut(auth);
+      } catch {
+        // Ignore signOut error
+      }
+    }
+    setRole('user');
+    showToast('Session locked — switched to standard User View');
+  };
+
+  const handleToggleGroup = (key: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleClearFilters = () => {
+    setSelectedListId('ALL');
+    setSearchQuery('');
+    setSelectedFy('ALL');
+    setSelectedStatus('ALL');
+  };
+
+  const handleSaveRecord = async (payload: ArchiveRecord, isEdit: boolean) => {
+    if (isEdit) {
+      setRecords((prev) =>
+        prev.map((r) => (Number(r.id) === Number(payload.id) ? { ...r, ...payload } : r))
+      );
+      showToast(`Updated metadata for file #${payload.id}`);
+    } else {
+      setRecords((prev) => [payload, ...prev]);
+      showToast(`Added file #${payload.id} to repository`);
+    }
+
+    if (firebaseUser && isCloudAdmin) {
+      try {
+        await saveArchiveRecordToCloud(payload, firebaseUser.uid);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+    }
+  };
+
+  const handleDeleteRecord = async (id: number) => {
+    setRecords((prev) => prev.filter((r) => Number(r.id) !== Number(id)));
+    showToast(`Removed record #${id} from repository`, 'warning');
+
+    if (firebaseUser && isCloudAdmin) {
+      try {
+        await deleteArchiveRecordFromCloud(id);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+    }
+  };
+
+  const handleSaveDriveFileId = async (recordId: number, driveFileId: string) => {
+    const existing = records.find((r) => Number(r.id) === Number(recordId));
+    if (!existing) return;
+    const updated = { ...existing, drive_file_id: driveFileId };
+    setRecords((prev) =>
+      prev.map((r) => (Number(r.id) === Number(recordId) ? updated : r))
+    );
+    showToast(
+      driveFileId
+        ? 'Linked Google Drive File ID for live preview'
+        : 'Cleared Drive File ID'
+    );
+
+    if (firebaseUser && isCloudAdmin) {
+      try {
+        await saveArchiveRecordToCloud(updated, firebaseUser.uid);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+    }
+  };
+
+  const handleEditFromDrawer = (recordId: number) => {
+    setActiveDrawerRecordId(null);
+    if (role === 'admin') {
+      setExternalAdminEditId(recordId);
+    } else {
+      setModalRecordId(recordId);
+      setModalOpen(true);
+    }
+  };
+
+  const handleSaveDriveUrl = async (url: string) => {
+    setRepositoryDriveUrl(url);
+    try {
+      localStorage.setItem(STORAGE_KEYS.DRIVE_URL, url);
+    } catch {
+      // Ignore storage error
+    }
+    showToast('Updated Google Drive repository URL for archive indexing & uploads');
+
+    if (firebaseUser && isCloudAdmin) {
+      try {
+        await saveAppSettingsToCloud(
+          {
+            repositoryDriveUrl: url,
+            brandLogoDataUrl,
+            brandLogoFileName,
+          },
+          firebaseUser.uid
+        );
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+    }
+  };
+
+  const handleImportExcelDataset = async (
+    nextRecords: ArchiveRecord[],
+    nextCategories: MasterCategory[] | null,
+    fileName: string
+  ) => {
+    const categoriesToUse =
+      nextCategories && nextCategories.length > 0 ? nextCategories : masterCategories;
+    if (nextCategories && nextCategories.length > 0) {
+      setMasterCategories(nextCategories);
+    }
+    setRecords(nextRecords);
+    setSelectedListId('ALL');
+    setIsCustomDataset(true);
+    setDatasetSourceLabel(
+      `Loaded "${fileName}" (${nextRecords.length} Sanitized Records)`
+    );
+    showToast(
+      `Successfully imported & sanitized ${nextRecords.length} records from ${fileName}`
+    );
+
+    if (firebaseUser && isCloudAdmin) {
+      setIsSyncingCloud(true);
+      try {
+        await syncBulkArchiveToCloud(
+          nextRecords,
+          categoriesToUse,
+          {
+            repositoryDriveUrl,
+            brandLogoDataUrl,
+            brandLogoFileName,
+          },
+          firebaseUser.uid
+        );
+        showToast(`Synced ${nextRecords.length} records to Firestore`);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    }
+  };
+
+  const handleSyncToCloud = async () => {
+    if (!firebaseUser || !isCloudAdmin) {
+      showToast('Sign in as director@spmniwas.in to sync to Firestore', 'warning');
+      return;
+    }
+    setIsSyncingCloud(true);
+    try {
+      await syncBulkArchiveToCloud(
+        records,
+        masterCategories,
+        {
+          repositoryDriveUrl,
+          brandLogoDataUrl,
+          brandLogoFileName,
+        },
+        firebaseUser.uid
+      );
+      setIsCustomDataset(true);
+      setDatasetSourceLabel(`Cloud Firestore (${records.length} Synced Records)`);
+      showToast(`Synced ${records.length} records and categories to Firestore`);
+    } catch (err) {
+      if (err instanceof Error) setFatalError(err);
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
+
+  const handleExportExcel = (itemsToExport: ArchiveRecord[]) => {
+    try {
+      const dataToExport = itemsToExport.map((r) => ({
+        id: r.id,
+        list_id: r.list_id,
+        category_name: getCategoryById(masterCategories, r.list_id).name,
+        comp_no: cleanString(r.comp_no),
+        efile_no: cleanString(r.efile_no),
+        hard_file_no: cleanString(r.hard_file_no),
+        subject: cleanString(r.subject),
+        volume_label: cleanString(r.volume_label),
+        financial_year: cleanString(r.financial_year),
+        date_opened: cleanString(r.date_opened),
+        date_closed: cleanString(r.date_closed),
+        department: cleanString(r.department),
+        pdf_stored_name: cleanString(r.pdf_stored_name),
+        drive_file_id: cleanString(r.drive_file_id || ''),
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(dataToExport);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Cleaned_DMS_Register');
+      XLSX.writeFile(
+        wb,
+        `SPM-NIWAS_DMS_Register_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
+      showToast(`Exported ${dataToExport.length} cleaned records to Excel`);
+    } catch {
+      showToast('Could not generate Excel export.', 'error');
+    }
+  };
+
+  const handleUploadLogo = async (dataUrl: string, fileName: string) => {
+    setBrandLogoDataUrl(dataUrl);
+    setBrandLogoFileName(fileName);
+    try {
+      localStorage.setItem(STORAGE_KEYS.BRAND_LOGO, dataUrl);
+      localStorage.setItem(STORAGE_KEYS.BRAND_LOGO_NAME, fileName);
+    } catch {
+      // Ignore storage quota restrictions
+    }
+    showToast('Updated institutional logo across title bar, favicon, and cover sheets');
+
+    if (firebaseUser && isCloudAdmin) {
+      try {
+        await saveAppSettingsToCloud(
+          {
+            repositoryDriveUrl,
+            brandLogoDataUrl: dataUrl,
+            brandLogoFileName: fileName,
+          },
+          firebaseUser.uid
+        );
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+    }
+  };
+
+  const handleResetLogo = async () => {
+    setBrandLogoDataUrl('');
+    setBrandLogoFileName('');
+    try {
+      localStorage.removeItem(STORAGE_KEYS.BRAND_LOGO);
+      localStorage.removeItem(STORAGE_KEYS.BRAND_LOGO_NAME);
+    } catch {
+      // Ignore storage error
+    }
+    showToast('Restored default institutional emblem');
+
+    if (firebaseUser && isCloudAdmin) {
+      try {
+        await saveAppSettingsToCloud(
+          {
+            repositoryDriveUrl,
+            brandLogoDataUrl: '',
+            brandLogoFileName: '',
+          },
+          firebaseUser.uid
+        );
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-navy-900">
+      <Header
+        role={role}
+        brandLogoDataUrl={brandLogoDataUrl}
+        firebaseUser={firebaseUser}
+        isCloudAdmin={isCloudAdmin}
+        onSignInGoogle={() => void handleSignInGoogle()}
+        onSignOut={() => void handleSignOut()}
+      />
+
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
+        {role === 'user' ? (
+          <UserView
+            records={records}
+            masterCategories={masterCategories}
+            selectedListId={selectedListId}
+            searchQuery={searchQuery}
+            selectedFy={selectedFy}
+            selectedStatus={selectedStatus}
+            displayMode={displayMode}
+            expandedGroups={expandedGroups}
+            onSelectListId={setSelectedListId}
+            onSearchChange={setSearchQuery}
+            onFyChange={setSelectedFy}
+            onStatusChange={setSelectedStatus}
+            onDisplayModeChange={setDisplayMode}
+            onToggleGroup={handleToggleGroup}
+            onClearFilters={handleClearFilters}
+            onOpenDrawer={(id) => setActiveDrawerRecordId(id)}
+            onExportExcel={handleExportExcel}
+          />
+        ) : (
+          <AdminView
+            records={records}
+            masterCategories={masterCategories}
+            addedRecordIds={addedRecordIds}
+            adminTab={adminTab}
+            repositoryDriveUrl={repositoryDriveUrl}
+            brandLogoDataUrl={brandLogoDataUrl}
+            brandLogoFileName={brandLogoFileName}
+            datasetSourceLabel={datasetSourceLabel}
+            isCustomDataset={isCustomDataset}
+            isFirebaseSignedIn={Boolean(firebaseUser)}
+            isCloudAdmin={isCloudAdmin}
+            isSyncingCloud={isSyncingCloud}
+            externalEditRecordId={externalAdminEditId}
+            onClearExternalEdit={() => setExternalAdminEditId(null)}
+            onAdminTabChange={setAdminTab}
+            onSaveRecord={(payload, isEdit) => void handleSaveRecord(payload, isEdit)}
+            onDeleteRecord={(id) => void handleDeleteRecord(id)}
+            onSaveDriveUrl={(url) => void handleSaveDriveUrl(url)}
+            onImportExcelDataset={(nextRecs, nextCats, fileName) =>
+              void handleImportExcelDataset(nextRecs, nextCats, fileName)
+            }
+            onSyncToCloud={() => void handleSyncToCloud()}
+            onSignInGoogle={() => void handleSignInGoogle()}
+            onUploadLogo={(dataUrl, name) => void handleUploadLogo(dataUrl, name)}
+            onResetLogo={() => void handleResetLogo()}
+            onToast={showToast}
+          />
+        )}
+      </main>
+
+      <DocumentDrawer
+        record={activeDrawerRecord}
+        masterCategories={masterCategories}
+        repositoryDriveUrl={repositoryDriveUrl}
+        brandLogoDataUrl={brandLogoDataUrl}
+        onClose={() => setActiveDrawerRecordId(null)}
+        onEditMetadata={handleEditFromDrawer}
+        onSaveDriveFileId={(id, driveId) => void handleSaveDriveFileId(id, driveId)}
+        onToast={showToast}
+      />
+
+      <RecordModal
+        isOpen={modalOpen}
+        record={modalRecord}
+        nextId={nextId}
+        masterCategories={masterCategories}
+        onClose={() => {
+          setModalOpen(false);
+          setModalRecordId(null);
+        }}
+        onSave={(payload, isEdit) => {
+          void handleSaveRecord(payload, isEdit);
+          setModalOpen(false);
+          setModalRecordId(null);
+        }}
+      />
+
+      <FloatingRoleSwitcher role={role} onSwitchRole={setRole} />
+
+      {/* Toast Notification Stack */}
+      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+        {toasts.map((toast) => {
+          const colors =
+            toast.type === 'error'
+              ? 'bg-rose-900 text-white border-rose-700'
+              : toast.type === 'warning'
+                ? 'bg-amber-900 text-white border-amber-700'
+                : 'bg-navy-900 text-white border-navy-700';
+
+          return (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 transition-all ${colors}`}
+            >
+              {toast.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              )}
+              <span>{toast.message}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

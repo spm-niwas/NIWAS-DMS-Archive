@@ -1,0 +1,6 @@
+{
+  "name": "SPM NIWAS Digital Archive",
+  "description": "DMS for scanned files — institutional archive search, multi-volume grouping, Excel register import/export, and Google Drive PDF linking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

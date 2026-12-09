@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "ArchiveRecord": {
+      "title": "ArchiveRecord",
+      "description": "Indexed scanned document metadata record in the SPM-NIWAS Digital Archive.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number",
+          "description": "Sequential numeric archive identifier."
+        },
+        "list_id": {
+          "type": "number",
+          "description": "Master category list identifier."
+        },
+        "efile_no": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Official e-File reference number."
+        },
+        "comp_no": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Computer file reference number."
+        },
+        "hard_file_no": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Physical hard file number."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000,
+          "description": "Official file subject title."
+        },
+        "volume_label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Multi-volume label such as Vol I or Part A."
+        },
+        "financial_year": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Financial year of the file."
+        },
+        "created_date": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Date the record was indexed."
+        },
+        "date_opened": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Date the official file was opened."
+        },
+        "date_closed": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Date the official file was closed (empty if open)."
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Originating department."
+        },
+        "format_type": {
+          "type": "string",
+          "maxLength": 40,
+          "enum": ["HARD_COPY", "E_FILE", "DIGITAL"],
+          "description": "Source format of the archived file."
+        },
+        "pdf_stored_name": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 200,
+          "pattern": "^[a-zA-Z0-9._-]+\\.pdf$",
+          "description": "Stored scanned PDF filename."
+        },
+        "drive_file_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional Google Drive file ID for live PDF preview."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "restricted"],
+          "description": "Whether signed-in archive users may read this record."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the administrator who created or last updated this record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of record creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last record update."
+        }
+      },
+      "required": [
+        "id",
+        "list_id",
+        "efile_no",
+        "comp_no",
+        "hard_file_no",
+        "subject",
+        "volume_label",
+        "financial_year",
+        "created_date",
+        "date_opened",
+        "date_closed",
+        "department",
+        "format_type",
+        "pdf_stored_name",
+        "drive_file_id",
+        "visibility",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MasterCategory": {
+      "title": "MasterCategory",
+      "description": "Master category list definition for classifying archive records.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number",
+          "description": "Numeric category list ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Full institutional category name."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Short category badge label."
+        },
+        "visibleToUsers": {
+          "type": "boolean",
+          "description": "Controls whether non-admin users can view this category."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "code", "visibleToUsers", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global archive repository configuration and branding settings.",
+      "type": "object",
+      "properties": {
+        "repositoryDriveUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Configured Google Drive folder URL."
+        },
+        "brandLogoDataUrl": {
+          "type": "string",
+          "maxLength": 300000,
+          "description": "Optional custom institutional emblem image data URL."
+        },
+        "brandLogoFileName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Filename of uploaded institutional emblem."
+        },
+        "isPublicConfig": {
+          "type": "boolean",
+          "description": "Allows signed-in users to read archive branding and Drive folder settings."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "repositoryDriveUrl",
+        "brandLogoDataUrl",
+        "brandLogoFileName",
+        "isPublicConfig",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator roster entry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/archive_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ArchiveRecord" },
+      "description": "Collection of digitized file metadata records."
+    },
+    "/master_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/MasterCategory" },
+      "description": "Master category lists used for faceted filtering."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global DMS configuration (Drive folder URL and institutional branding)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role assignment documents."
+    }
+  }
+}

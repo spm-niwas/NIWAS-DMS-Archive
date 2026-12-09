@@ -1,0 +1,2827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPM NIWAS Digital Archive | DMS for scanned files</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Institutional Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- SheetJS (XLSX) for Direct Excel Ingestion & Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            950: '#071124',
+                            900: '#0B1933',
+                            800: '#13274F',
+                            700: '#1D3A73',
+                            600: '#274E99',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body, code, pre, kbd, samp {
+            font-family: 'Inter', system-ui, sans-serif;
+            background-color: #F4F6F9;
+            color: #1E293B;
+        }
+        code, pre, kbd, samp {
+            background-color: transparent;
+        }
+        /* Custom subtle scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+        .drawer-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .drawer-panel {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-navy-900">
+
+    <!-- ==================== TOP GOVERNMENT INSTITUTIONAL HEADER ==================== -->
+    <header class="bg-navy-900 text-white border-b border-navy-800 relative z-30 shadow-md">
+        <!-- Top Tricolor Accent Bar -->
+        <div class="h-1 w-full bg-gradient-to-r from-amber-500 via-white to-emerald-600"></div>
+
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-5 gap-4">
+                <!-- Brand & Ministry Identity -->
+                <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-navy-800 border border-navy-700 flex items-center justify-center shadow-inner shrink-0">
+                        <i class="fa-solid fa-landmark text-amber-400 text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+                            SPM NIWAS Digital Archive
+                        </h1>
+                        <p class="text-xs text-slate-300 mt-0.5">
+                            DMS for scanned files
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right Controls: Top-Right Gear Popout Profile Menu -->
+                <div class="flex items-center gap-2.5">
+                    <div class="relative" id="profileMenuWrapper">
+                        <button id="gearProfileBtn"
+                                onclick="toggleProfileMenu(event)"
+                                aria-label="Account & Profile Settings"
+                                aria-expanded="false"
+                                class="w-10 h-10 rounded-xl bg-[#f1f5f9] hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center shadow-sm transition focus:outline-none focus:ring-2 focus:ring-amber-400">
+                            <!-- Clean Outline Gear SVG -->
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                            </svg>
+                        </button>
+
+                        <!-- Floating Popout Profile Card -->
+                        <div id="profilePopoutCard"
+                             class="hidden absolute right-0 mt-2.5 w-72 bg-white rounded-[18px] border border-[#e2e8f0] shadow-[0_14px_34px_-6px_rgba(15,23,42,0.16)] p-4 text-slate-800 z-50 origin-top-right transition-all">
+                            <!-- Header Row: Avatar + Institutional Profile Info -->
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-11 h-11 rounded-full bg-[#7c6158] text-white flex items-center justify-center text-lg font-semibold shrink-0 select-none shadow-xs">
+                                    S
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-[14px] font-bold tracking-tight text-slate-900 leading-tight">
+                                        SPM NIWAS
+                                    </div>
+                                    <div class="text-xs text-slate-500 truncate mt-0.5">
+                                        director@spmniwas.in
+                                    </div>
+                                    <div id="profileRoleLabel" class="text-[11px] font-medium text-slate-500 mt-0.5">
+                                        User
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bottom-Right Circular Soft-Red Power/Logout Button -->
+                            <div class="mt-2.5 flex items-center justify-end">
+                                <button onclick="handleProfileSignOut()"
+                                        title="Sign Out / Lock Session"
+                                        aria-label="Sign Out"
+                                        class="w-9 h-9 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#e11d48] flex items-center justify-center transition shadow-2xs active:scale-95">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                                        <line x1="12" y1="2" x2="12" y2="12"></line>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <main id="mainWorkspace" class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ========================================================= -->
+        <!-- 1. USER VIEW (SEARCH, DISCOVERY & DOCUMENT RETRIEVAL)     -->
+        <!-- ========================================================= -->
+        <section id="userViewSection" class="space-y-5">
+
+            <!-- Global Search & View Controls Bar -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center">
+                    <!-- Search Input -->
+                    <div class="relative flex-1">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text"
+                               id="searchInput"
+                               placeholder="Search by Subject, Comp No. (e.g., 15127), E-File No., Hard File No., Volume, or PDF UUID..."
+                               class="w-full pl-10 pr-24 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-700 focus:bg-white transition">
+                        <button id="clearSearchBtn"
+                                onclick="clearAllFilters()"
+                                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-500 hover:text-slate-800 bg-slate-200/70 px-2 py-1 rounded">
+                            Clear
+                        </button>
+                    </div>
+
+                    <!-- Quick Dropdowns & Grouping Toggle -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Financial Year Filter -->
+                        <select id="fyFilterSelect"
+                                onchange="applyFilters()"
+                                class="text-xs font-medium bg-white border border-slate-300 rounded-lg px-3 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-700">
+                            <option value="ALL">All Financial Years</option>
+                        </select>
+
+                        <!-- Status Filter -->
+                        <select id="statusFilterSelect"
+                                onchange="applyFilters()"
+                                class="text-xs font-medium bg-white border border-slate-300 rounded-lg px-3 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-700">
+                            <option value="ALL">Status: All Files</option>
+                            <option value="OPEN">Status: Open (Active)</option>
+                            <option value="CLOSED">Status: Closed</option>
+                        </select>
+
+                        <!-- Flat vs Grouped Multi-Volume View Toggle -->
+                        <div class="bg-slate-100 p-1 rounded-lg border border-slate-200 inline-flex items-center">
+                            <button id="btnViewFlat"
+                                    onclick="setDisplayMode('flat')"
+                                    class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-white text-navy-900 shadow-xs transition">
+                                <i class="fa-solid fa-list mr-1"></i> Flat List
+                            </button>
+                            <button id="btnViewGrouped"
+                                    onclick="setDisplayMode('grouped')"
+                                    class="px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                                <i class="fa-solid fa-layer-group mr-1"></i> Group Volumes
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Two-Column Layout: Faceted Sidebar + Main Results Table -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Left Faceted Sidebar (Master Lists) -->
+                <aside class="lg:col-span-3 space-y-4">
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">
+                                Master Category Lists
+                            </h2>
+                            <span class="text-[11px] text-slate-500 font-medium">7 Lists</span>
+                        </div>
+                        <div id="categoryFilterList" class="p-2 space-y-1">
+                            <!-- Dynamically populated category pills -->
+                        </div>
+                    </div>
+
+                    <!-- Quick Reference Legend -->
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">
+                            Archive Conventions
+                        </h3>
+                        <ul class="text-xs text-slate-600 space-y-2">
+                            <li class="flex items-start gap-2">
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium text-[10px] shrink-0">OPEN</span>
+                                <span>Files with no <code class="font-mono text-[11px]">date_closed</code> recorded.</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-medium text-[10px] shrink-0">CLOSED</span>
+                                <span>Archived files with a recorded closure date.</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i class="fa-solid fa-layer-group text-indigo-600 mt-0.5 shrink-0"></i>
+                                <span>Use <strong>Group Volumes</strong> to collapse multi-volume files (Vol I, II, III) by Comp/E-File No.</span>
+                            </li>
+                        </ul>
+                    </div>
+                </aside>
+
+                <!-- Main Results Area -->
+                <div class="lg:col-span-9 space-y-3">
+                    <!-- Active Filter Summary & Result Count -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div class="text-sm text-slate-600">
+                            Showing <strong id="visibleResultsCount" class="text-slate-900">0</strong> records
+                            <span id="activeCategoryLabel" class="text-slate-500">across all categories</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="exportCurrentExcel()"
+                                    class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-navy-900 bg-white border border-slate-300 hover:border-slate-400 px-3 py-1.5 rounded-lg shadow-2xs transition">
+                                <i class="fa-solid fa-download text-slate-500"></i>
+                                Export Filtered (.xlsx)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Results Table Card -->
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                        <th class="py-3 px-4 w-14">ID</th>
+                                        <th class="py-3 px-4 w-44">File Identifiers</th>
+                                        <th class="py-3 px-4">Subject & Volume</th>
+                                        <th class="py-3 px-4 w-44 hidden xl:table-cell">Category List</th>
+                                        <th class="py-3 px-4 w-24">FY</th>
+                                        <th class="py-3 px-4 w-24">Status</th>
+                                        <th class="py-3 px-4 w-32 text-right">Document</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recordsTableBody" class="divide-y divide-slate-100 text-sm">
+                                    <!-- Rows dynamically injected -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Empty State -->
+                        <div id="emptyResultsState" class="hidden py-16 px-6 text-center">
+                            <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                                <i class="fa-solid fa-folder-open text-xl"></i>
+                            </div>
+                            <h3 class="text-sm font-semibold text-slate-900">No matching archive records found</h3>
+                            <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                                Try adjusting your search keywords, clearing the Financial Year filter, or selecting "All Categories" on the left.
+                            </p>
+                            <button onclick="clearAllFilters()" class="mt-4 px-4 py-2 bg-navy-900 text-white text-xs font-medium rounded-lg hover:bg-navy-800 transition">
+                                Reset All Filters
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 2. ADMIN VIEW (TWO-PANE FULL-SCREEN: 30% LEFT / 70% RIGHT)-->
+        <!-- ========================================================= -->
+        <section id="adminViewSection" class="hidden w-full min-h-[calc(100vh-88px)] flex flex-col lg:flex-row bg-white border-t border-slate-200">
+
+            <!-- LEFT MENU PANE (30% Width on Desktop) -->
+            <aside class="w-full lg:w-[30%] shrink-0 bg-slate-50/90 border-b lg:border-b-0 lg:border-r border-slate-200 p-5 sm:p-6 flex flex-col gap-5">
+                <div class="pb-3 border-b border-slate-200/80">
+                    <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                        Admin Settings
+                    </h2>
+                </div>
+
+                <!-- Navigation Links: Manage Files, Files Repository, Logo -->
+                <nav class="space-y-1.5" aria-label="Admin Settings Navigation">
+                    <button id="tabAdminAddFile"
+                            type="button"
+                            onclick="switchAdminTab('addFile')"
+                            class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold bg-navy-900 text-white shadow-xs transition">
+                        <i class="fa-solid fa-file-circle-plus w-4 text-center text-amber-300"></i>
+                        <span>Manage Files</span>
+                    </button>
+
+                    <button id="tabAdminRepository"
+                            type="button"
+                            onclick="switchAdminTab('repository')"
+                            class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-200/70 transition">
+                        <i class="fa-solid fa-folder-open w-4 text-center text-slate-500"></i>
+                        <span>Google Drive Repository</span>
+                    </button>
+
+                    <button id="tabAdminLogo"
+                            type="button"
+                            onclick="switchAdminTab('logo')"
+                            class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-200/70 transition">
+                        <i class="fa-solid fa-image w-4 text-center text-slate-500"></i>
+                        <span>Logo</span>
+                    </button>
+                </nav>
+            </aside>
+
+            <!-- RIGHT WORKSPACE PANE (70% Width on Desktop) -->
+            <div class="w-full lg:w-[70%] flex-1 p-5 sm:p-6 lg:p-8 bg-white overflow-x-hidden">
+
+                <!-- Pane 1: Manage Files -->
+                <div id="adminAddFilePane" class="space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Manage Files</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Manage files and add new files to the Archive</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button id="btnShowInlineAddForm"
+                                    type="button"
+                                    onclick="showInlineAddFileForm()"
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow-xs transition shrink-0">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Add</span>
+                            </button>
+                            <button id="btnHideInlineAddForm"
+                                    type="button"
+                                    onclick="closeInlineManageSubViews()"
+                                    class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition shrink-0">
+                                <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                                <span>Back</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Default Placeholder State before clicking Add -->
+                    <div id="inlineAddFilePrompt" class="space-y-4">
+                        <!-- Tokenized Search Bar above Manage Files Listing -->
+                        <div class="relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input type="text"
+                                   id="manageFilesSearchInput"
+                                   oninput="handleManageFilesSearch()"
+                                   placeholder="Search files across all fields (Subject, Comp No., E-File, Hard File, Category, FY, Status, PDF UUID...)"
+                                   class="w-full pl-9 pr-20 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-700 focus:bg-white transition">
+                            <button type="button"
+                                    id="clearManageFilesSearchBtn"
+                                    onclick="clearManageFilesSearch()"
+                                    class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-slate-600 hover:text-slate-900 bg-slate-200/80 hover:bg-slate-300/80 px-2 py-0.5 rounded-md transition">
+                                Clear
+                            </button>
+                        </div>
+
+                        <!-- Sortable Listing of Files Added in Add File -->
+                        <div class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">
+                                        Files Added
+                                    </h4>
+                                    <span id="addedFilesCountBadge" class="px-2 py-0.5 rounded-full bg-navy-900 text-white text-[10px] font-mono font-semibold">
+                                        0
+                                    </span>
+                                </div>
+                                <span class="text-[11px] text-slate-500">Click column headers to sort</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-50/70 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 select-none">
+                                            <th onclick="toggleAddedFilesSort('subject')" class="py-2.5 px-4 cursor-pointer hover:bg-slate-100 hover:text-navy-900 transition">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <span>File Subject & Asset</span>
+                                                    <span id="sortIcon_subject" class="text-navy-900"><i class="fa-solid fa-arrow-up-a-z"></i></span>
+                                                </div>
+                                            </th>
+                                            <th onclick="toggleAddedFilesSort('comp_no')" class="py-2.5 px-4 w-44 cursor-pointer hover:bg-slate-100 hover:text-navy-900 transition">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <span>File Numbers</span>
+                                                    <span id="sortIcon_comp_no" class="text-slate-400"><i class="fa-solid fa-sort"></i></span>
+                                                </div>
+                                            </th>
+                                            <th onclick="toggleAddedFilesSort('list_id')" class="py-2.5 px-4 w-44 cursor-pointer hover:bg-slate-100 hover:text-navy-900 transition">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <span>Category & Dept</span>
+                                                    <span id="sortIcon_list_id" class="text-slate-400"><i class="fa-solid fa-sort"></i></span>
+                                                </div>
+                                            </th>
+                                            <th onclick="toggleAddedFilesSort('financial_year')" class="py-2.5 px-4 w-36 cursor-pointer hover:bg-slate-100 hover:text-navy-900 transition">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <span>FY & Dates</span>
+                                                    <span id="sortIcon_financial_year" class="text-slate-400"><i class="fa-solid fa-sort"></i></span>
+                                                </div>
+                                            </th>
+                                            <th onclick="toggleAddedFilesSort('created_date')" class="py-2.5 px-4 w-32 cursor-pointer hover:bg-slate-100 hover:text-navy-900 transition">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <span>Status / Created</span>
+                                                    <span id="sortIcon_created_date" class="text-slate-400"><i class="fa-solid fa-sort"></i></span>
+                                                </div>
+                                            </th>
+                                            <th class="py-2.5 px-4 w-28 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="addedFilesTableBody" class="divide-y divide-slate-100 text-xs">
+                                        <!-- Dynamically populated -->
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div id="addedFilesEmptyState" class="hidden py-8 px-4 text-center text-xs text-slate-500">
+                                No files indexed yet. Click <strong>Add</strong> above to index a file.
+                            </div>
+                            <!-- Auto-Pagination Bar (Visible when records > 50) -->
+                            <div id="manageFilesPaginationBar" class="hidden px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
+                                <div id="manageFilesPaginationInfo">Showing 1–50 of 0</div>
+                                <div id="manageFilesPaginationControls" class="flex items-center gap-1"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Inline PDF Viewer Pane in Right Workspace (Hidden until View is clicked in Manage Files) -->
+                    <div id="inlinePdfViewerPane" class="hidden bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                        <!-- Compact Top Bar: File Subject + Profile Toggle + Download Icon + Pencil Edit Icon -->
+                        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="min-w-0 flex-1">
+                                <h4 id="inlineViewSubjectTitle" class="text-sm font-bold text-slate-900 leading-snug">
+                                    Document Subject
+                                </h4>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button"
+                                        id="btnToggleInlineProfile"
+                                        onclick="toggleInlineViewProfileDetails()"
+                                        aria-expanded="false"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">
+                                    <i class="fa-solid fa-circle-info text-navy-700"></i>
+                                    <span>Profile</span>
+                                    <i id="inlineProfileChevron" class="fa-solid fa-chevron-down text-[10px] text-slate-500 transition-transform"></i>
+                                </button>
+                                <button type="button"
+                                        onclick="downloadInlinePdf()"
+                                        title="Download PDF"
+                                        aria-label="Download PDF"
+                                        class="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition">
+                                    <i class="fa-solid fa-download text-xs"></i>
+                                </button>
+                                <button type="button"
+                                        id="btnInlineViewEdit"
+                                        onclick="editFromInlineViewer()"
+                                        title="Edit File Metadata"
+                                        aria-label="Edit File Metadata"
+                                        class="w-8 h-8 rounded-lg bg-navy-900 hover:bg-navy-800 text-white flex items-center justify-center transition">
+                                    <i class="fa-solid fa-pencil text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Profile Drawer (Collapsed by default) -->
+                        <div id="inlineViewProfileDetails" class="hidden px-4 py-3.5 bg-slate-50/70 border-b border-slate-200 text-xs">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Archive ID & Status</span>
+                                    <span id="inlineMetaIdStatus" class="font-semibold text-slate-800">—</span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Computer / E-File No.</span>
+                                    <span id="inlineMetaFileNos" class="font-mono font-semibold text-slate-800">—</span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Category & Volume</span>
+                                    <span id="inlineMetaCatVol" class="font-semibold text-slate-800">—</span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block">FY & Department</span>
+                                    <span id="inlineMetaFyDept" class="font-semibold text-slate-800">—</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Shifted-Upwards Inline PDF Document Viewer -->
+                        <div class="bg-slate-700 p-3 sm:p-4">
+                            <div class="flex items-center justify-between text-[11px] text-slate-200 mb-2 px-1">
+                                <span class="flex items-center gap-1.5 font-medium">
+                                    <i class="fa-regular fa-file-pdf text-rose-400"></i>
+                                    <span id="inlineViewerFilenameLabel">document.pdf</span>
+                                </span>
+                                <span id="inlineViewerSourceBadge" class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px]">
+                                    Embedded Scanned PDF Preview
+                                </span>
+                            </div>
+                            <iframe id="inlinePdfIframe"
+                                    title="Inline Scanned PDF Document Viewer"
+                                    class="w-full h-[640px] rounded-lg border border-slate-600 bg-white shadow-lg"></iframe>
+                        </div>
+                    </div>
+
+                    <!-- Inline Form in Right Pane (Hidden until Add or Edit is clicked) -->
+                    <form id="inlineAddFileForm" onsubmit="saveInlineAddFile(event)" class="hidden bg-white rounded-xl border border-slate-200 p-6 space-y-4 text-xs shadow-2xs">
+                        <input type="hidden" id="inlineEditRecordId">
+                        <div class="pb-3 border-b border-slate-100">
+                            <h4 id="inlineFormHeading" class="text-sm font-bold text-slate-900">Add File</h4>
+                            <p id="inlineFormSubtitle" class="text-[11px] text-slate-500 mt-0.5">Add indexing details for new file in the DMS</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">ID</label>
+                                <input type="number" id="addIdDisplay" min="1" step="1" readonly class="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Computer No.</label>
+                                <input type="text"
+                                       id="addCompNo"
+                                       list="compNoDatalist"
+                                       placeholder="e.g., (Comp 15127) or digits"
+                                       pattern="^(\(Comp(\s+No\.)?\s*\d+\)|\d+)?$"
+                                       title="Enter numbers only (e.g., 15127) or format like (Comp 15127)"
+                                       onblur="normalizeCompNoField(this)"
+                                       class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                                <datalist id="compNoDatalist"></datalist>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">E-File No.</label>
+                                <div id="addEfileNoContainer"></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Hard File No.</label>
+                                <div id="addHardFileNoContainer"></div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Department</label>
+                                <div id="addDepartmentContainer"></div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Format Type</label>
+                                <div id="addFormatTypeContainer"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Subject *</label>
+                            <textarea id="addSubject"
+                                      rows="3"
+                                      required
+                                      minlength="5"
+                                      placeholder="Official subject title..."
+                                      oninput="capitalizeFirstLetter(this)"
+                                      class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Category List *</label>
+                                <div id="addListIdContainer"></div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Volume Label</label>
+                                <div id="addVolumeContainer"></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Financial Year</label>
+                                <div id="addFyContainer"></div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Created Date</label>
+                                <input type="date" id="addCreatedDate" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Date Opened</label>
+                                <input type="date" id="addOpened" onchange="validateInlineDateOrder()" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Date Closed</label>
+                                <input type="date" id="addClosed" onchange="validateInlineDateOrder()" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">PDF Stored Name *</label>
+                                <input type="text"
+                                       id="addPdfName"
+                                       required
+                                       pattern="^[a-zA-Z0-9._-]+\.pdf$"
+                                       title="Must be a valid filename ending in .pdf (letters, numbers, hyphens, underscores)"
+                                       placeholder="uuid.pdf"
+                                       class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Drive File ID</label>
+                                <input type="text"
+                                       id="addDriveId"
+                                       pattern="^[a-zA-Z0-9_-]*$"
+                                       title="Google Drive IDs contain only letters, numbers, hyphens, and underscores"
+                                       placeholder="Google Drive File ID"
+                                       class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                            <button type="button" onclick="hideInlineAddFileForm()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50">
+                                Cancel
+                            </button>
+                            <button type="submit" id="inlineFormSubmitBtn" class="px-5 py-2 rounded-lg bg-navy-900 text-white font-semibold hover:bg-navy-800">
+                                Save File
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Pane 2: Google Drive Repository -->
+                <div id="adminRepositoryPane" class="hidden space-y-4">
+                    <div class="pb-3 border-b border-slate-200">
+                        <h3 class="text-lg font-bold text-slate-900">Google Drive Repository</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Configure the Google Drive folder URL used both for ingesting indexed scanned files into the archive and adding more files to the archive.</p>
+                    </div>
+
+                    <!-- Google Drive Repository URL Form -->
+                    <div id="driveUrlConfigPanel" class="rounded-xl border border-slate-200 bg-slate-50/90 p-5 space-y-3 shadow-2xs">
+                        <div>
+                            <h4 class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <i class="fa-brands fa-google-drive text-emerald-600"></i>
+                                <span>Google Drive Repository Folder URL</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Set the Google Drive folder link where files are indexed—both for taking in files to the archive and adding more files to the archive.
+                            </p>
+                        </div>
+
+                        <form onsubmit="saveRepositoryDriveUrl(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <input type="url"
+                                   id="repositoryDriveUrlInput"
+                                   required
+                                   placeholder="https://drive.google.com/drive/folders/..."
+                                   class="flex-1 text-xs bg-white border border-slate-300 rounded-lg px-3 py-2 font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-navy-700">
+                            <button type="submit"
+                                    class="px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shrink-0 transition">
+                                Save URL
+                            </button>
+                            <a id="repositoryDriveOpenLink"
+                               href="https://drive.google.com/drive/folders/1zkLVWF0_z1BsqtaJs-lL3T8QngmjtK4M"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 transition">
+                                <span>Open Drive</span>
+                                <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                            </a>
+                        </form>
+                    </div>
+
+                    <!-- Import Files Metadata (Excel Upload) -->
+                    <div class="rounded-xl border border-slate-200 bg-white p-5 space-y-3 shadow-2xs">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-file-excel text-emerald-600"></i>
+                                    <span>Import Files Metadata</span>
+                                </h4>
+                                <p class="text-[11px] text-slate-500 mt-0.5">
+                                    Upload an Excel register (<code class="font-mono">.xlsx</code>, <code class="font-mono">.xls</code>, or <code class="font-mono">.csv</code>) to bulk-import file indexing metadata into the archive.
+                                </p>
+                            </div>
+                            <span id="datasetSourceBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                                <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Sample Register Loaded
+                            </span>
+                        </div>
+
+                        <label for="quickExcelInput"
+                               class="flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed border-slate-300 hover:border-navy-700 bg-slate-50/70 hover:bg-blue-50/30 cursor-pointer transition text-center">
+                            <div class="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+                                <i class="fa-solid fa-cloud-arrow-up text-base"></i>
+                            </div>
+                            <div class="text-xs font-semibold text-slate-800">
+                                Click to select Excel metadata file (<span class="font-mono">.xlsx</span> / <span class="font-mono">.csv</span>)
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Automatically parses <code class="font-mono">Data Uploaded</code> and <code class="font-mono">List Values</code> sheets
+                            </div>
+                            <input type="file"
+                                   id="quickExcelInput"
+                                   accept=".xlsx,.xls,.csv"
+                                   class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Pane 3: Institutional Logo Branding -->
+                <div id="adminLogoPane" class="hidden space-y-5">
+                    <div class="pb-3 border-b border-slate-200">
+                        <h3 class="text-lg font-bold text-slate-900">Logo</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Upload an institutional emblem (<code class="font-mono">.jpg</code>, <code class="font-mono">.svg</code>, <code class="font-mono">.png</code>) to update the title bar, browser favicon, official document cover sheets, and login screen branding.
+                        </p>
+                    </div>
+
+                    <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-6 space-y-5 shadow-2xs">
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                            <!-- Live Logo Preview Box -->
+                            <div id="adminLogoPreviewBox"
+                                 class="w-20 h-20 rounded-2xl bg-navy-900 border border-navy-700 flex items-center justify-center shadow-inner shrink-0 overflow-hidden">
+                                <i class="fa-solid fa-landmark text-amber-400 text-2xl"></i>
+                            </div>
+
+                            <div class="space-y-2.5 flex-1">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-900">Institutional Brand Emblem</h4>
+                                    <p id="logoFileMetaText" class="text-[11px] text-slate-500 mt-0.5">
+                                        Default emblem active. Accepted formats: JPG, SVG, PNG.
+                                    </p>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2.5">
+                                    <label for="institutionalLogoInput"
+                                           class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold cursor-pointer shadow-xs transition">
+                                        <i class="fa-solid fa-upload"></i>
+                                        <span>Upload Logo (.jpg, .svg, .png)</span>
+                                        <input type="file"
+                                               id="institutionalLogoInput"
+                                               accept=".jpg,.jpeg,.svg,.png,image/jpeg,image/svg+xml,image/png"
+                                               onchange="handleLogoUpload(event)"
+                                               class="hidden">
+                                    </label>
+
+                                    <button type="button"
+                                            onclick="resetInstitutionalLogo()"
+                                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium transition">
+                                        <i class="fa-solid fa-rotate-left text-[11px]"></i>
+                                        <span>Reset Default</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Branding Surfaces Applied Checklist -->
+                        <div class="pt-4 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px] text-slate-600">
+                            <div class="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
+                                <i class="fa-solid fa-window-maximize text-navy-700"></i>
+                                <span>Header Title Bar</span>
+                            </div>
+                            <div class="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
+                                <i class="fa-solid fa-bookmark text-navy-700"></i>
+                                <span>Browser Tab Favicon</span>
+                            </div>
+                            <div class="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
+                                <i class="fa-solid fa-right-to-bracket text-navy-700"></i>
+                                <span>Login Page & Cover Sheets</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== SLIDE-OVER SPLIT-SCREEN DOCUMENT DRAWER ==================== -->
+    <div id="documentDrawer" class="fixed inset-0 z-50 hidden">
+        <!-- Backdrop -->
+        <div onclick="closeDocumentDrawer()" class="drawer-backdrop fixed inset-0 bg-slate-900/60 backdrop-blur-xs"></div>
+
+        <!-- Drawer Panel -->
+        <div class="drawer-panel fixed inset-y-0 right-0 max-w-5xl w-full bg-white shadow-2xl flex flex-col border-l border-slate-200">
+            <!-- Drawer Top Bar -->
+            <div class="px-6 py-4 bg-navy-900 text-white flex items-center justify-between gap-4 shrink-0">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 text-xs text-amber-300 font-medium">
+                        <span id="drawerRecordId">Record #1</span>
+                        <span>•</span>
+                        <span id="drawerCategoryBadge" class="truncate">Category</span>
+                    </div>
+                    <h2 id="drawerSubjectTitle" class="text-sm sm:text-base font-bold text-white truncate mt-0.5">
+                        Document Subject
+                    </h2>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="openEditFromDrawer()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-navy-800 hover:bg-navy-700 text-slate-200 border border-navy-700 transition">
+                        <i class="fa-solid fa-pen-to-square mr-1"></i> Edit Metadata
+                    </button>
+                    <button onclick="closeDocumentDrawer()" class="w-8 h-8 rounded-lg bg-navy-800 hover:bg-rose-600 text-white flex items-center justify-center transition">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Split-Screen Body -->
+            <div class="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                <!-- Left Pane: Structured Institutional Metadata -->
+                <div class="lg:col-span-5 p-6 space-y-5 bg-slate-50/70 overflow-y-auto">
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                            Official File Metadata
+                        </h3>
+                        <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs shadow-2xs">
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Computer No.</span>
+                                <span id="metaCompNo" class="font-mono font-semibold text-slate-900 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">E-File No.</span>
+                                <span id="metaEfileNo" class="font-mono font-semibold text-slate-900 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Hard File No.</span>
+                                <span id="metaHardFileNo" class="font-mono font-semibold text-slate-900 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Volume Label</span>
+                                <span id="metaVolume" class="font-semibold text-indigo-700 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Financial Year</span>
+                                <span id="metaFy" class="font-semibold text-slate-900 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Date Opened</span>
+                                <span id="metaOpened" class="text-slate-800 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Date Closed</span>
+                                <span id="metaClosed" class="text-slate-800 text-right">—</span>
+                            </div>
+                            <div class="p-3 flex justify-between gap-3">
+                                <span class="text-slate-500 font-medium">Department</span>
+                                <span id="metaDept" class="text-slate-800 text-right">SPM-NIWAS</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Full Subject Box -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                            Complete Subject Description
+                        </h3>
+                        <div id="metaFullSubject" class="bg-white rounded-xl border border-slate-200 p-3.5 text-xs leading-relaxed text-slate-800 shadow-2xs">
+                        </div>
+                    </div>
+
+                    <!-- Google Drive PDF Mapping Card -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                            Stored Scanned PDF Asset
+                        </h3>
+                        <div class="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3 shadow-2xs">
+                            <div class="flex items-center justify-between gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
+                                <code id="metaPdfUuid" class="text-[11px] font-mono text-slate-700 truncate">uuid.pdf</code>
+                                <button onclick="copyPdfUuid()" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 shrink-0">
+                                    <i class="fa-regular fa-copy mr-1"></i> Copy
+                                </button>
+                            </div>
+
+                            <!-- Optional Direct Drive File ID Linker -->
+                            <div class="space-y-1.5">
+                                <label class="block text-[11px] font-medium text-slate-600">
+                                    Direct Google Drive File ID (Optional for embedded preview)
+                                </label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="drawerDriveFileIdInput" placeholder="Paste Drive File ID..." class="flex-1 text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono">
+                                    <button onclick="saveDriveFileIdMapping()" class="px-3 py-1.5 bg-navy-900 text-white text-xs font-medium rounded-lg hover:bg-navy-800">
+                                        Link
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="pt-1 flex flex-col gap-2">
+                                <a id="btnOpenDriveFolderSearch"
+                                   href="https://drive.google.com/drive/folders/1zkLVWF0_z1BsqtaJs-lL3T8QngmjtK4M"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition">
+                                    <i class="fa-brands fa-google-drive"></i>
+                                    Open DMS Scanned Folder in Google Drive
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Pane: Document Viewer / Official Scanned Cover Sheet -->
+                <div class="lg:col-span-7 p-6 bg-slate-200/70 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <i class="fa-regular fa-file-pdf text-rose-600 mr-1.5"></i> Document Preview Pane
+                        </span>
+                        <span id="previewModeBadge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white text-slate-600 border border-slate-300">
+                            Official Index Cover Sheet
+                        </span>
+                    </div>
+
+                    <!-- Embedded Drive Iframe (shown when Drive File ID is linked) -->
+                    <iframe id="drivePdfIframe" class="hidden w-full flex-1 min-h-[520px] rounded-xl border border-slate-300 bg-white shadow-sm"></iframe>
+
+                    <!-- Simulated Scanned Government File Cover Sheet -->
+                    <div id="coverSheetPreview" class="flex-1 bg-white rounded-xl border border-slate-300 shadow-md p-8 flex flex-col justify-between min-h-[520px]">
+                        <div class="space-y-6">
+                            <!-- Official Header -->
+                            <div class="border-b-2 border-navy-900 pb-4 text-center space-y-1">
+                                <div id="coverSheetBrandLogo" class="hidden mx-auto mb-2 w-12 h-12 rounded-xl overflow-hidden flex items-center justify-center"></div>
+                                <div class="text-[11px] font-bold tracking-widest uppercase text-slate-500">Government of India • Ministry of Jal Shakti</div>
+                                <div class="text-base font-bold text-navy-900">SYAMA PRASAD MOOKERJEE NATIONAL INSTITUTE OF WATER AND SANITATION (SPM-NIWAS)</div>
+                                <div class="text-xs text-slate-500">(Erstwhile ICDWQ / NCDWSQ • Diamond Harbour Road, Joka, Kolkata)</div>
+                            </div>
+
+                            <!-- File Docket Stamp Box -->
+                            <div class="grid grid-cols-2 gap-4 bg-slate-50 border border-slate-300 rounded-lg p-4 text-xs">
+                                <div>
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Computer / File Reference</span>
+                                    <span id="sheetFileRef" class="font-mono font-bold text-slate-900 text-sm">—</span>
+                                </div>
+                                <div class="text-right">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Financial Year & Status</span>
+                                    <span id="sheetFyStatus" class="font-semibold text-slate-800">—</span>
+                                </div>
+                            </div>
+
+                            <!-- Subject Block -->
+                            <div class="space-y-2">
+                                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Subject / File Title</div>
+                                <p id="sheetSubject" class="text-sm font-medium text-slate-900 leading-relaxed border-l-4 border-navy-900 pl-3 py-1 bg-slate-50/60">
+                                </p>
+                            </div>
+
+                            <!-- Digitization Audit Block -->
+                            <div class="bg-blue-50/70 border border-blue-200 rounded-lg p-4 text-xs space-y-2">
+                                <div class="font-bold text-navy-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-circle-check text-blue-600"></i>
+                                    Digitized PDF Linked in Google Drive Repository
+                                </div>
+                                <p class="text-slate-600 leading-relaxed">
+                                    The scanned PDF file <code id="sheetPdfName" class="font-mono font-semibold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-blue-200"></code> is stored in the institutional Google Drive folder (<code class="font-mono text-[11px]">DMS_Scanned Documents</code>).
+                                </p>
+                                <p class="text-[11px] text-slate-500">
+                                    Tip: Copy the UUID above and paste it into the Google Drive search bar after clicking <strong>"Open DMS Scanned Folder"</strong>, or paste the individual Google Drive File ID on the left to embed the live PDF directly here.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="pt-6 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
+                            <span>SPM-NIWAS Digital Archive System</span>
+                            <span id="sheetFooterId">Archive ID: —</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ADD / EDIT METADATA MODAL ==================== -->
+    <div id="recordModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div onclick="closeRecordModal()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"></div>
+        <div class="relative bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden z-10">
+            <div class="px-6 py-4 bg-navy-900 text-white flex items-center justify-between">
+                <h3 id="recordModalTitle" class="text-sm font-bold">Add / Edit File Metadata</h3>
+                <button onclick="closeRecordModal()" class="text-slate-300 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="recordForm" onsubmit="saveRecordForm(event)" class="p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+                <input type="hidden" id="editRecordId">
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">ID (`id`)</label>
+                        <input type="number" id="fieldIdDisplay" readonly class="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 font-mono">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Computer No. (`comp_no`)</label>
+                        <input type="text" id="fieldCompNo" placeholder="e.g., (Comp 15127)" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">E-File No. (`efile_no`)</label>
+                        <input type="text" id="fieldEfileNo" placeholder="e.g., E-file No. A-11013/1/2019" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Hard File No. (`hard_file_no`)</label>
+                        <input type="text" id="fieldHardFileNo" placeholder="e.g., NCDWSQ/ADMN/0010/SBM" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Department (`department`)</label>
+                        <input type="text" id="fieldDepartment" placeholder="e.g., Admin" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Format Type (`format_type`)</label>
+                        <select id="fieldFormatType" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                            <option value="HARD_COPY">HARD_COPY</option>
+                            <option value="E_FILE">E_FILE</option>
+                            <option value="DIGITAL">DIGITAL</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Subject (`subject`) *</label>
+                    <textarea id="fieldSubject" rows="3" required placeholder="Official subject title..." class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Category List (`list_id`) *</label>
+                        <select id="fieldListId" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Volume Label (`volume_label`)</label>
+                        <input type="text" id="fieldVolume" placeholder="e.g., Vol I, Vol 2" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Financial Year (`financial_year`)</label>
+                        <input type="text" id="fieldFy" placeholder="e.g., 2018-19" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Created Date (`created_date`)</label>
+                        <input type="date" id="fieldCreatedDate" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Date Opened (`date_opened`)</label>
+                        <input type="date" id="fieldOpened" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Date Closed (`date_closed`)</label>
+                        <input type="date" id="fieldClosed" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">PDF Stored Name (`pdf_stored_name`) *</label>
+                        <input type="text" id="fieldPdfName" required placeholder="uuid.pdf" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Drive File ID (Optional)</label>
+                        <input type="text" id="fieldDriveId" placeholder="Google Drive File ID" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono">
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                    <button type="button" onclick="closeRecordModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-navy-900 text-white font-semibold hover:bg-navy-800">
+                        Save File
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== FLOATING DRAGGABLE ROLE SWITCHER BAR (BOTTOM-LEFT) ==================== -->
+    <div id="floatingRoleSwitcher"
+         style="bottom: 24px; left: 24px; z-index: 50; touch-action: none;"
+         class="fixed select-none bg-navy-950/95 backdrop-blur-md p-1.5 rounded-2xl border border-navy-700/80 shadow-[0_12px_30px_-5px_rgba(7,17,36,0.45)] inline-flex items-center gap-1 cursor-grab transition-shadow">
+        <!-- Drag Grip Handle -->
+        <div class="px-2 py-1.5 text-slate-400 hover:text-slate-200 flex items-center justify-center" title="Drag to reposition">
+            <i class="fa-solid fa-grip-vertical text-xs"></i>
+        </div>
+
+        <!-- Role Switcher Buttons -->
+        <div class="inline-flex items-center gap-1" role="tablist">
+            <button id="btnRoleUser"
+                    type="button"
+                    data-role-target="user"
+                    onclick="switchRole('user')"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition bg-white text-navy-900 shadow-sm">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <span>User View</span>
+            </button>
+            <button id="btnRoleAdmin"
+                    type="button"
+                    data-role-target="admin"
+                    onclick="switchRole('admin')"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span>Admin View</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+    <script>
+        // 1. MASTER CATEGORY LISTS (Exact match to 'List Values' sheet in Data Uploaded (1).xlsx)
+        let masterCategories = [
+            { id: 1, name: "Extra Budgetary Resources (EBR) under SBM(G) from NABARD", code: "EBR-NABARD", visibleToUsers: true },
+            { id: 2, name: "Files of Rashtriya Swachhta Kendra", code: "RSK", visibleToUsers: true },
+            { id: 3, name: "Important Documents of SPM-NIWAS (erstwhile ICDWQ / NCDWSQ)", code: "SPM-NIWAS Core", visibleToUsers: true },
+            { id: 4, name: "Document/Docs List No. 4", code: "List 4", visibleToUsers: true },
+            { id: 5, name: "Pen Drives / Pics List No. 5", code: "Media / List 5", visibleToUsers: true },
+            { id: 6, name: "Folders of Payments - Financial Year 2025-26", code: "Payments 25-26", visibleToUsers: true },
+            { id: 7, name: "Files for Transfer: SPM-NIWAS Delhi to SPM-NIWAS Kolkata", code: "Delhi → Kolkata", visibleToUsers: true }
+        ];
+
+        // 2. PRE-LOADED REPRESENTATIVE SPM-NIWAS DATASET (10 Sample Records for Understanding)
+        let records = [
+            { id: 1, list_id: 1, efile_no: "S-11011/4/2018-SBM", comp_no: "(Comp 15127)", hard_file_no: "F.No. 12-1/2018-EBR", subject: "Sanction and Release of Extra Budgetary Resources (EBR) under Swachh Bharat Mission (Gramin) through NABARD - Policy Guidelines & Approvals", volume_label: "Vol I", financial_year: "2018-19", created_date: "2024-01-10", date_opened: "2018-06-14", date_closed: "2020-03-31", department: "SPM-NIWAS", format_type: "HARD_COPY", pdf_stored_name: "a4f82c10-91b4-4d2e-8a11-001e9b7c1101.pdf", drive_file_id: "" },
+            { id: 2, list_id: 1, efile_no: "S-11011/4/2018-SBM", comp_no: "(Comp 15127)", hard_file_no: "F.No. 12-1/2018-EBR", subject: "Sanction and Release of Extra Budgetary Resources (EBR) under Swachh Bharat Mission (Gramin) through NABARD - State-wise Utilization Certificates", volume_label: "Vol 2", financial_year: "2019-20", created_date: "2024-01-10", date_opened: "2019-04-10", date_closed: "", department: "SPM-NIWAS", format_type: "HARD_COPY", pdf_stored_name: "b7c93d21-82c5-4e3f-9b22-002e9b7c1102.pdf", drive_file_id: "" },
+            { id: 3, list_id: 2, efile_no: "W-11015/2/2019-RSK", comp_no: "(Comp 15600)", hard_file_no: "RSK/Admin/01/2019", subject: "Establishment and Inauguration of Rashtriya Swachhta Kendra (RSK) at Rajghat, New Delhi - Cabinet Note & Approvals", volume_label: "Vol I", financial_year: "2019-20", created_date: "2024-01-12", date_opened: "2019-02-11", date_closed: "2020-09-15", department: "SPM-NIWAS", format_type: "E_FILE", pdf_stored_name: "f4a37b65-46a9-4c7d-df66-006e9b7c1106.pdf", drive_file_id: "" },
+            { id: 4, list_id: 2, efile_no: "W-11015/8/2021-RSK", comp_no: "(Comp 16210)", hard_file_no: "RSK/Ops/04/2021", subject: "Standard Operating Procedures (SOP) for Guided School Tours & VIP Delegations at Rashtriya Swachhta Kendra", volume_label: "", financial_year: "2021-22", created_date: "2024-01-14", date_opened: "2021-04-05", date_closed: "", department: "SPM-NIWAS", format_type: "E_FILE", pdf_stored_name: "16c59d87-28cb-4e9f-f188-008e9b7c1108.pdf", drive_file_id: "" },
+            { id: 5, list_id: 3, efile_no: "G-20011/1/2017-ICDWQ", comp_no: "(Comp 14092)", hard_file_no: "ICDWQ/Setup/01", subject: "Cabinet Approval & Gazette Notification for Setting up International Centre for Drinking Water Quality (ICDWQ) at Joka, Kolkata", volume_label: "Vol I", financial_year: "2017-18", created_date: "2024-01-15", date_opened: "2017-03-20", date_closed: "2019-11-30", department: "Admin", format_type: "HARD_COPY", pdf_stored_name: "27d6ae98-19dc-4f0a-0299-009e9b7c1109.pdf", drive_file_id: "" },
+            { id: 6, list_id: 3, efile_no: "G-20011/5/2020-NCDWSQ", comp_no: "(Comp 15844)", hard_file_no: "NCDWSQ/Rename/02", subject: "Renaming of NCDWSQ as Syama Prasad Mookerjee National Institute of Water and Sanitation (SPM-NIWAS) & Governing Council Constitution", volume_label: "", financial_year: "2020-21", created_date: "2024-01-16", date_opened: "2020-09-12", date_closed: "", department: "Admin", format_type: "E_FILE", pdf_stored_name: "38e7bf09-0aed-401b-13aa-010e9b7c1110.pdf", drive_file_id: "" },
+            { id: 7, list_id: 4, efile_no: "M-14012/7/2021-Tech", comp_no: "(Comp 16112)", hard_file_no: "", subject: "Compendium of Water Quality Testing Protocols & NABL Accreditation Guidelines for State Laboratories", volume_label: "", financial_year: "2021-22", created_date: "2024-01-18", date_opened: "2021-09-14", date_closed: "", department: "Technical", format_type: "DIGITAL", pdf_stored_name: "61bae23c-dd10-434e-46dd-013e9b7c1113.pdf", drive_file_id: "" },
+            { id: 8, list_id: 5, efile_no: "", comp_no: "", hard_file_no: "MEDIA-PD/01/2022", subject: "Digital Archive Inventory: Inauguration Photographs, Campus Drone Footage & Exhibition Panels (Pen Drive #01 Index)", volume_label: "Part A", financial_year: "2022-23", created_date: "2024-01-20", date_opened: "2022-12-30", date_closed: "", department: "SPM-NIWAS", format_type: "DIGITAL", pdf_stored_name: "83dc045e-bf32-456a-68ff-015e9b7c1115.pdf", drive_file_id: "" },
+            { id: 9, list_id: 6, efile_no: "F-11018/1/2025-Fin", comp_no: "(Comp 17890)", hard_file_no: "PAY/2025-26/001", subject: "Grant-in-Aid Release & Quarterly Expenditure Sanction Orders - SPM-NIWAS Recurring & Capital Heads (FY 2025-26)", volume_label: "Q1-Q2", financial_year: "2025-26", created_date: "2025-04-03", date_opened: "2025-04-03", date_closed: "", department: "Finance", format_type: "E_FILE", pdf_stored_name: "a5fe2670-9154-478c-8a11-017e9b7c1117.pdf", drive_file_id: "" },
+            { id: 10, list_id: 7, efile_no: "A-42011/2/2023-Admin", comp_no: "(Comp 16950)", hard_file_no: "TRF/DEL-KOL/01", subject: "Master Handover-Takeover Register of Physical Files Transferred from DDWS New Delhi Office to SPM-NIWAS Kolkata Campus", volume_label: "Vol I", financial_year: "2023-24", created_date: "2024-01-25", date_opened: "2023-08-14", date_closed: "", department: "Admin", format_type: "HARD_COPY", pdf_stored_name: "d82159a3-6487-4abf-bd44-020e9b7c1120.pdf", drive_file_id: "" }
+        ];
+
+        // 3. APPLICATION STATE
+        let state = {
+            role: 'user', // 'user' | 'admin'
+            adminTab: 'addFile', // 'addFile' | 'repository' | 'logo'
+            repositoryDriveUrl: 'https://drive.google.com/drive/folders/1zkLVWF0_z1BsqtaJs-lL3T8QngmjtK4M',
+            addedRecordIds: records.map(r => r.id), // Show indexed files with full details in Add File
+            activeInlineViewRecordId: null, // Record currently open in inline PDF viewer
+            manageSearchQuery: '', // Tokenized search query for Manage Files listing
+            managePage: 1, // Current page for Manage Files listing
+            managePageSize: 50, // Auto-paginate after 50 records
+            addedSortCol: 'subject', // Default sort by file subject
+            addedSortDir: 'asc', // 'asc' | 'desc'
+            selectedListId: 'ALL',
+            searchQuery: '',
+            selectedFy: 'ALL',
+            selectedStatus: 'ALL',
+            displayMode: 'flat', // 'flat' | 'grouped'
+            expandedGroups: new Set(),
+            activeDrawerRecordId: null
+        };
+
+        // 4. DATA SANITIZATION & CATEGORY HELPERS
+        function cleanString(val) {
+            if (val === null || val === undefined) return '';
+            const str = String(val).trim();
+            return (str === 'NULL' || str === 'null' || str === 'undefined') ? '' : str;
+        }
+
+        function getCategoryById(listId) {
+            return masterCategories.find(c => Number(c.id) === Number(listId)) || {
+                id: listId,
+                name: `Category #${listId}`,
+                code: `List ${listId}`,
+                visibleToUsers: true
+            };
+        }
+
+        function normalizeGroupKey(rec) {
+            const comp = cleanString(rec.comp_no).replace(/[^0-9]/g, '');
+            if (comp) return `COMP_${comp}`;
+            const efile = cleanString(rec.efile_no).toUpperCase().replace(/\s+/g, '');
+            if (efile) return `EFILE_${efile}`;
+            return `SINGLE_${rec.id}`;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = type === 'error'
+                ? 'bg-rose-900 text-white border-rose-700'
+                : (type === 'warning' ? 'bg-amber-900 text-white border-amber-700' : 'bg-navy-900 text-white border-navy-700');
+            toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 transition-all ${colors}`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation text-rose-300' : 'fa-circle-check text-emerald-400'}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 250);
+            }, 3200);
+        }
+
+        // 5. TOP-RIGHT PROFILE POPOUT, DRAGGABLE ROLE SWITCHER & ADMIN TABS
+        function toggleProfileMenu(e) {
+            if (e) e.stopPropagation();
+            const card = document.getElementById('profilePopoutCard');
+            const btn = document.getElementById('gearProfileBtn');
+            if (!card) return;
+            const isHidden = card.classList.contains('hidden');
+            card.classList.toggle('hidden', !isHidden);
+            if (btn) btn.setAttribute('aria-expanded', String(isHidden));
+        }
+
+        function closeProfileMenu() {
+            const card = document.getElementById('profilePopoutCard');
+            const btn = document.getElementById('gearProfileBtn');
+            if (card) card.classList.add('hidden');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+        }
+
+        function handleProfileSignOut() {
+            closeProfileMenu();
+            switchRole('user');
+            showToast('Session locked — switched to standard User View');
+        }
+
+        function switchRole(role) {
+            state.role = role;
+            const userSec = document.getElementById('userViewSection');
+            const adminSec = document.getElementById('adminViewSection');
+            const btnUser = document.getElementById('btnRoleUser');
+            const btnAdmin = document.getElementById('btnRoleAdmin');
+            const roleLabel = document.getElementById('profileRoleLabel');
+
+            if (role === 'admin') {
+                if (userSec) userSec.classList.add('hidden');
+                if (adminSec) adminSec.classList.remove('hidden');
+                if (btnAdmin) btnAdmin.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition bg-amber-400 text-navy-950 shadow-sm';
+                if (btnUser) btnUser.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white';
+                if (roleLabel) roleLabel.textContent = 'Administrator';
+                renderAdminView();
+            } else {
+                if (adminSec) adminSec.classList.add('hidden');
+                if (userSec) userSec.classList.remove('hidden');
+                if (btnUser) btnUser.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition bg-white text-navy-900 shadow-sm';
+                if (btnAdmin) btnAdmin.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white';
+                if (roleLabel) roleLabel.textContent = 'User';
+                renderUserView();
+            }
+        }
+
+        function initDraggableRoleSwitcher() {
+            const switcher = document.getElementById('floatingRoleSwitcher');
+            if (!switcher) return;
+
+            let isDragging = false;
+            let startX = 0, startY = 0, initialLeft = 0, initialTop = 0, hasMoved = false;
+
+            const onPointerDown = (e) => {
+                if (e.target.closest('button')) return;
+                isDragging = true;
+                hasMoved = false;
+                const rect = switcher.getBoundingClientRect();
+                startX = e.clientX;
+                startY = e.clientY;
+                initialLeft = rect.left;
+                initialTop = rect.top;
+                switcher.style.bottom = 'auto';
+                switcher.style.right = 'auto';
+                switcher.style.left = `${initialLeft}px`;
+                switcher.style.top = `${initialTop}px`;
+                switcher.classList.add('cursor-grabbing');
+            };
+
+            const onPointerMove = (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
+                const maxLeft = Math.max(8, window.innerWidth - switcher.offsetWidth - 8);
+                const maxTop = Math.max(8, window.innerHeight - switcher.offsetHeight - 8);
+                const nextLeft = Math.min(Math.max(8, initialLeft + dx), maxLeft);
+                const nextTop = Math.min(Math.max(8, initialTop + dy), maxTop);
+                switcher.style.left = `${nextLeft}px`;
+                switcher.style.top = `${nextTop}px`;
+            };
+
+            const onPointerUp = () => {
+                if (!isDragging) return;
+                isDragging = false;
+                switcher.classList.remove('cursor-grabbing');
+            };
+
+            switcher.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+        }
+
+        function setDisplayMode(mode) {
+            state.displayMode = mode;
+            const btnFlat = document.getElementById('btnViewFlat');
+            const btnGrouped = document.getElementById('btnViewGrouped');
+            if (btnFlat && btnGrouped) {
+                if (mode === 'flat') {
+                    btnFlat.className = 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-white text-navy-900 shadow-xs transition';
+                    btnGrouped.className = 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+                } else {
+                    btnGrouped.className = 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-white text-navy-900 shadow-xs transition';
+                    btnFlat.className = 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+                }
+            }
+            renderUserTable();
+        }
+
+        function switchAdminTab(tab) {
+            state.adminTab = tab;
+            const panes = {
+                addFile: document.getElementById('adminAddFilePane'),
+                repository: document.getElementById('adminRepositoryPane'),
+                logo: document.getElementById('adminLogoPane')
+            };
+            const tabs = {
+                addFile: document.getElementById('tabAdminAddFile'),
+                repository: document.getElementById('tabAdminRepository'),
+                logo: document.getElementById('tabAdminLogo')
+            };
+
+            Object.keys(panes).forEach(key => {
+                if (panes[key]) panes[key].classList.toggle('hidden', key !== tab);
+                if (tabs[key]) {
+                    const isActive = key === tab;
+                    tabs[key].className = isActive
+                        ? 'w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold bg-navy-900 text-white shadow-xs transition'
+                        : 'w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-200/70 transition';
+                    const icon = tabs[key].querySelector('i');
+                    if (icon) {
+                        icon.classList.toggle('text-amber-300', isActive);
+                        icon.classList.toggle('text-slate-500', !isActive);
+                    }
+                }
+            });
+
+            if (tab === 'addFile') {
+                closeInlineManageSubViews();
+                renderAddedFilesTable();
+            } else if (tab === 'repository') {
+                syncRepositoryDriveUrlUI();
+            }
+        }
+
+        function syncRepositoryDriveUrlUI() {
+            const input = document.getElementById('repositoryDriveUrlInput');
+            const openLink = document.getElementById('repositoryDriveOpenLink');
+            const drawerLink = document.getElementById('btnOpenDriveFolderSearch');
+            if (input) input.value = state.repositoryDriveUrl;
+            if (openLink) openLink.href = state.repositoryDriveUrl;
+            if (drawerLink) drawerLink.href = state.repositoryDriveUrl;
+        }
+
+        function saveRepositoryDriveUrl(e) {
+            e.preventDefault();
+            const input = document.getElementById('repositoryDriveUrlInput');
+            const url = cleanString(input?.value);
+            if (!url) return;
+            state.repositoryDriveUrl = url;
+            syncRepositoryDriveUrlUI();
+            showToast('Updated Google Drive repository URL for archive indexing & uploads');
+        }
+
+        function capitalizeFirstLetter(el) {
+            if (!el || !el.value) return;
+            const pos = el.selectionStart;
+            el.value = el.value.charAt(0).toUpperCase() + el.value.slice(1);
+            if (typeof pos === 'number') el.setSelectionRange(pos, pos);
+        }
+
+        function normalizeCompNoField(el) {
+            if (!el) return;
+            const v = cleanString(el.value);
+            if (/^\d+$/.test(v)) {
+                el.value = `(Comp ${v})`;
+            }
+        }
+
+        function validateInlineDateOrder() {
+            const openedEl = document.getElementById('addOpened');
+            const closedEl = document.getElementById('addClosed');
+            if (!openedEl || !closedEl) return true;
+            if (openedEl.value && closedEl.value && closedEl.value < openedEl.value) {
+                closedEl.setCustomValidity('Date Closed cannot be earlier than Date Opened.');
+                closedEl.reportValidity();
+                return false;
+            }
+            closedEl.setCustomValidity('');
+            return true;
+        }
+
+        function renderSmartFieldControl(containerId, fieldId, options, defaultValue = '', placeholder = '', required = false) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const cleanOpts = [...new Set(options.map(o => cleanString(o)).filter(Boolean))];
+
+            if (cleanOpts.length >= 10) {
+                const menuId = `${fieldId}_menu`;
+                container.innerHTML = `
+                    <div class="relative smart-searchable-dropdown">
+                        <input type="text"
+                               id="${fieldId}"
+                               value="${cleanString(defaultValue)}"
+                               ${required ? 'required' : ''}
+                               placeholder="${placeholder || 'Type to search or select...'}"
+                               onfocus="document.getElementById('${menuId}').classList.remove('hidden')"
+                               oninput="filterSmartDropdown('${fieldId}', '${menuId}')"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                        <div id="${menuId}" class="hidden absolute left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg z-30 divide-y divide-slate-100">
+                            ${cleanOpts.map(opt => `
+                                <button type="button"
+                                        onclick="selectSmartDropdownOption('${fieldId}', '${menuId}', '${opt.replace(/'/g, "\\'")}')"
+                                        class="w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50 text-slate-700">
+                                    ${opt}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (cleanOpts.length > 0) {
+                container.innerHTML = `
+                    <select id="${fieldId}" ${required ? 'required' : ''} class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                        ${!required ? `<option value="">— Select —</option>` : ''}
+                        ${cleanOpts.map(opt => `<option value="${opt}" ${opt === defaultValue ? 'selected' : ''}>${opt}</option>`).join('')}
+                    </select>
+                `;
+            } else {
+                container.innerHTML = `
+                    <input type="text"
+                           id="${fieldId}"
+                           value="${cleanString(defaultValue)}"
+                           ${required ? 'required' : ''}
+                           placeholder="${placeholder}"
+                           oninput="capitalizeFirstLetter(this)"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                `;
+            }
+        }
+
+        function filterSmartDropdown(inputId, menuId) {
+            const input = document.getElementById(inputId);
+            const menu = document.getElementById(menuId);
+            if (!input || !menu) return;
+            const q = input.value.toLowerCase();
+            menu.classList.remove('hidden');
+            menu.querySelectorAll('button').forEach(btn => {
+                btn.classList.toggle('hidden', !btn.textContent.toLowerCase().includes(q));
+            });
+        }
+
+        function selectSmartDropdownOption(inputId, menuId, value) {
+            const input = document.getElementById(inputId);
+            const menu = document.getElementById(menuId);
+            if (input) input.value = value;
+            if (menu) menu.classList.add('hidden');
+        }
+
+        function showInlineAddFileForm(editRecordId = null) {
+            const promptEl = document.getElementById('inlineAddFilePrompt');
+            const viewerEl = document.getElementById('inlinePdfViewerPane');
+            const formEl = document.getElementById('inlineAddFileForm');
+            const addBtn = document.getElementById('btnShowInlineAddForm');
+            const backBtn = document.getElementById('btnHideInlineAddForm');
+            if (promptEl) promptEl.classList.add('hidden');
+            if (viewerEl) viewerEl.classList.add('hidden');
+            if (addBtn) addBtn.classList.add('hidden');
+            if (backBtn) backBtn.classList.remove('hidden');
+            if (formEl) formEl.classList.remove('hidden');
+
+            const isEdit = editRecordId !== null && editRecordId !== undefined;
+            const rec = isEdit ? records.find(r => Number(r.id) === Number(editRecordId)) : null;
+
+            const nextId = records.length ? Math.max(...records.map(r => Number(r.id))) + 1 : 1;
+            const today = new Date().toISOString().slice(0, 10);
+
+            document.getElementById('inlineEditRecordId').value = rec ? rec.id : '';
+            document.getElementById('inlineFormHeading').textContent = rec ? `Edit File #${rec.id}` : 'Add File';
+            document.getElementById('inlineFormSubtitle').textContent = rec
+                ? 'Update indexing details for this archived file in the DMS'
+                : 'Add indexing details for new file in the DMS';
+            document.getElementById('inlineFormSubmitBtn').textContent = rec ? 'Update File' : 'Save File';
+
+            document.getElementById('addIdDisplay').value = rec ? rec.id : nextId;
+            document.getElementById('addCompNo').value = rec ? cleanString(rec.comp_no) : '';
+            document.getElementById('addSubject').value = rec ? cleanString(rec.subject) : '';
+            document.getElementById('addCreatedDate').value = rec ? cleanString(rec.created_date || today) : today;
+            document.getElementById('addOpened').value = rec ? cleanString(rec.date_opened) : today;
+            document.getElementById('addClosed').value = rec ? cleanString(rec.date_closed) : '';
+            document.getElementById('addPdfName').value = rec
+                ? cleanString(rec.pdf_stored_name)
+                : `${crypto.randomUUID ? crypto.randomUUID() : Date.now()}.pdf`;
+            document.getElementById('addDriveId').value = rec ? cleanString(rec.drive_file_id) : '';
+
+            const compDatalist = document.getElementById('compNoDatalist');
+            if (compDatalist) {
+                const comps = [...new Set(records.map(r => cleanString(r.comp_no)).filter(Boolean))];
+                compDatalist.innerHTML = comps.map(c => `<option value="${c}">`).join('');
+            }
+
+            // Free text for e-file & hard file numbers; smart dropdowns for closed sets
+            renderSmartFieldControl('addEfileNoContainer', 'addEfileNo', [], rec ? cleanString(rec.efile_no) : '', 'e.g., S-11011/4/2018-SBM');
+            renderSmartFieldControl('addHardFileNoContainer', 'addHardFileNo', [], rec ? cleanString(rec.hard_file_no) : '', 'e.g., F.No. 12-1/2018-EBR');
+            renderSmartFieldControl(
+                'addDepartmentContainer',
+                'addDepartment',
+                records.map(r => r.department).concat(['SPM-NIWAS', 'Admin', 'Finance', 'Technical']),
+                rec ? cleanString(rec.department || 'SPM-NIWAS') : 'SPM-NIWAS'
+            );
+            renderSmartFieldControl(
+                'addFormatTypeContainer',
+                'addFormatType',
+                ['HARD_COPY', 'E_FILE', 'DIGITAL'],
+                rec ? cleanString(rec.format_type || 'HARD_COPY') : 'HARD_COPY'
+            );
+
+            const listContainer = document.getElementById('addListIdContainer');
+            if (listContainer) {
+                const selectedList = rec ? Number(rec.list_id) : Number(masterCategories[0]?.id || 1);
+                listContainer.innerHTML = `
+                    <select id="addListId" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                        ${masterCategories.map(c => `<option value="${c.id}" ${Number(c.id) === selectedList ? 'selected' : ''}>#${c.id} - ${c.name}</option>`).join('')}
+                    </select>
+                `;
+            }
+
+            renderSmartFieldControl(
+                'addVolumeContainer',
+                'addVolume',
+                records.map(r => r.volume_label).concat(['Vol I', 'Vol 2', 'Vol III', 'Part A', 'Q1-Q2']),
+                rec ? cleanString(rec.volume_label) : ''
+            );
+            renderSmartFieldControl(
+                'addFyContainer',
+                'addFy',
+                records.map(r => r.financial_year).concat(['2025-26', '2024-25', '2023-24']),
+                rec ? cleanString(rec.financial_year) : '2025-26'
+            );
+        }
+
+        function openInlineEditFile(recordId) {
+            if (state.role !== 'admin') {
+                switchRole('admin');
+            }
+            if (state.adminTab !== 'addFile') {
+                switchAdminTab('addFile');
+            }
+            showInlineAddFileForm(recordId);
+        }
+
+        function hideInlineAddFileForm() {
+            closeInlineManageSubViews();
+        }
+
+        function closeInlineManageSubViews() {
+            const promptEl = document.getElementById('inlineAddFilePrompt');
+            const formEl = document.getElementById('inlineAddFileForm');
+            const viewerEl = document.getElementById('inlinePdfViewerPane');
+            const iframeEl = document.getElementById('inlinePdfIframe');
+            const addBtn = document.getElementById('btnShowInlineAddForm');
+            const backBtn = document.getElementById('btnHideInlineAddForm');
+            const editIdEl = document.getElementById('inlineEditRecordId');
+
+            state.activeInlineViewRecordId = null;
+            if (editIdEl) editIdEl.value = '';
+            if (iframeEl) {
+                if (iframeEl.dataset.blobUrl) {
+                    URL.revokeObjectURL(iframeEl.dataset.blobUrl);
+                    delete iframeEl.dataset.blobUrl;
+                }
+                iframeEl.src = 'about:blank';
+            }
+            if (formEl) formEl.classList.add('hidden');
+            if (viewerEl) viewerEl.classList.add('hidden');
+            if (promptEl) promptEl.classList.remove('hidden');
+            if (backBtn) backBtn.classList.add('hidden');
+            if (addBtn) addBtn.classList.remove('hidden');
+            renderAddedFilesTable();
+        }
+
+        function buildDummyPdfBlobUrl(rec) {
+            const cat = getCategoryById(rec.list_id);
+            const isClosed = cleanString(rec.date_closed) !== '';
+            const escapePdfText = (str) => cleanString(str).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7E]/g, '-');
+            const wrapLines = (text, maxLen = 74) => {
+                const words = escapePdfText(text).split(/\s+/).filter(Boolean);
+                const lines = [];
+                let line = '';
+                words.forEach(w => {
+                    if ((line + ' ' + w).trim().length > maxLen) {
+                        if (line) lines.push(line);
+                        line = w;
+                    } else {
+                        line = (line + ' ' + w).trim();
+                    }
+                });
+                if (line) lines.push(line);
+                return lines.length ? lines : ['(No text recorded)'];
+            };
+
+            const subjectLines = wrapLines(rec.subject, 72).slice(0, 4);
+            const dummyEntriesByList = {
+                1: [
+                    '1. Sanction Order No. S-11011/4/2018-SBM issued for NABARD EBR tranche release.',
+                    '2. State-wise Utilization Certificate (UC) verification checklist attached (pp. 12-48).',
+                    '3. IFD Concurrence Diary No. 418/IFD/2018-19 recorded on Note Sheet page 06.'
+                ],
+                2: [
+                    '1. Rashtriya Swachhta Kendra (RSK) Rajghat curatorial & gallery handover minutes.',
+                    '2. Visitor footfall log, AV installation test report & security clearance memo.',
+                    '3. Approved SOP for official school delegations and dignitary visits (pp. 01-29).'
+                ],
+                3: [
+                    '1. Gazette Notification & Governing Council resolution for SPM-NIWAS Joka campus.',
+                    '2. Institutional transition docket from erstwhile ICDWQ / NCDWSQ to SPM-NIWAS.',
+                    '3. Authenticated copy placed in Central Digital Archive for permanent retention.'
+                ],
+                4: [
+                    '1. Technical standard operating guidelines & water quality testing protocol annexures.',
+                    '2. Laboratory accreditation compliance matrix and peer-review committee remarks.',
+                    '3. Circulated to State Water & Sanitation Missions for field implementation.'
+                ],
+                5: [
+                    '1. Digital Media & Archival Photography Inventory Index (High-Res RAW/JPG assets).',
+                    '2. Campus inauguration visual documentation & exhibition panel master layouts.',
+                    '3. Checksum verification completed prior to repository ingestion.'
+                ],
+                6: [
+                    '1. Grant-in-Aid disbursement voucher, PFMS sanction ID & bank scroll summary.',
+                    '2. Internal Audit & Pay & Accounts Office (PAO) reconciliation statement (FY 25-26).',
+                    '3. Supporting bills and utilization milestones verified by Finance Division.'
+                ],
+                7: [
+                    '1. Physical File Transfer Handover-Takeover Schedule (New Delhi to Kolkata Campus).',
+                    '2. Carton-wise barcode manifest and receiving officer acknowledgement receipt.',
+                    '3. Digitized PDF cross-referenced with Computer No. & Hard File Register.'
+                ]
+            };
+            const dummyNotes = dummyEntriesByList[Number(rec.list_id)] || dummyEntriesByList[1];
+
+            const contentCommands = [
+                'BT',
+                '/F2 11 Tf 50 755 Td (GOVERNMENT OF INDIA - MINISTRY OF JAL SHAKTI) Tj',
+                '/F2 13 Tf 0 -18 Td (SPM-NIWAS DIGITAL ARCHIVE - SCANNED FILE DOSSIER) Tj',
+                '/F1 9 Tf 0 -14 Td (Syama Prasad Mookerjee National Institute of Water and Sanitation, Kolkata) Tj',
+                '0 -16 Td (------------------------------------------------------------------------------------) Tj',
+                `/F2 10 Tf 0 -20 Td (ARCHIVE RECORD ID: #${rec.id}    |    STATUS: ${isClosed ? 'CLOSED' : 'OPEN (ACTIVE)'}    |    FY: ${escapePdfText(rec.financial_year || 'N/A')}) Tj`,
+                `/F1 10 Tf 0 -16 Td (Computer No.: ${escapePdfText(rec.comp_no || 'N/A')}    |    E-File No.: ${escapePdfText(rec.efile_no || 'N/A')}) Tj`,
+                `0 -15 Td (Hard File No.: ${escapePdfText(rec.hard_file_no || 'N/A')}    |    Volume: ${escapePdfText(rec.volume_label || 'Main')}    |    Dept: ${escapePdfText(rec.department || 'SPM-NIWAS')}) Tj`,
+                `0 -15 Td (Category List: #${rec.list_id} - ${escapePdfText(cat.name).slice(0, 68)}) Tj`,
+                `0 -15 Td (Date Opened: ${escapePdfText(rec.date_opened || 'N/A')}    |    Date Closed: ${escapePdfText(rec.date_closed || 'Active')}) Tj`,
+                `0 -15 Td (Stored PDF Asset: ${escapePdfText(rec.pdf_stored_name)}) Tj',`,
+                '0 -16 Td (------------------------------------------------------------------------------------) Tj',
+                '/F2 10 Tf 0 -20 Td (OFFICIAL FILE SUBJECT:) Tj',
+                '/F1 10 Tf'
+            ];
+
+            subjectLines.forEach(line => {
+                contentCommands.push(`0 -15 Td (${line}) Tj`);
+            });
+
+            contentCommands.push('0 -22 Td /F2 10 Tf (DIGITIZED NOTE SHEET & ENCLOSURE SUMMARY (DUMMY ARCHIVE ENTRY):) Tj');
+            contentCommands.push('/F1 9.5 Tf');
+            dummyNotes.forEach(note => {
+                contentCommands.push(`0 -16 Td (${escapePdfText(note)}) Tj`);
+            });
+
+            contentCommands.push('0 -28 Td /F2 9 Tf (PAGE 01 OF 01  -  DIGITALLY INDEXED & VERIFIED IN SPM-NIWAS DMS) Tj');
+            contentCommands.push('ET');
+
+            const streamBody = contentCommands.join('\n');
+            const objects = [
+                '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+                '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+                '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+                '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+                '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+                `6 0 obj\n<< /Length ${streamBody.length} >>\nstream\n${streamBody}\nendstream\nendobj\n`
+            ];
+
+            let pdf = '%PDF-1.4\n';
+            const offsets = [0];
+            objects.forEach(obj => {
+                offsets.push(pdf.length);
+                pdf += obj;
+            });
+            const xrefStart = pdf.length;
+            pdf += `xref\n0 ${objects.length + 1}\n`;
+            pdf += '0000000000 65535 f \n';
+            for (let i = 1; i < offsets.length; i++) {
+                pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+            }
+            pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+            const blob = new Blob([pdf], { type: 'application/pdf' });
+            return URL.createObjectURL(blob);
+        }
+
+        function openInlinePdfViewer(recordId) {
+            const rec = records.find(r => Number(r.id) === Number(recordId));
+            if (!rec) return;
+
+            state.activeInlineViewRecordId = rec.id;
+            const cat = getCategoryById(rec.list_id);
+            const isClosed = cleanString(rec.date_closed) !== '';
+
+            const promptEl = document.getElementById('inlineAddFilePrompt');
+            const formEl = document.getElementById('inlineAddFileForm');
+            const viewerEl = document.getElementById('inlinePdfViewerPane');
+            const addBtn = document.getElementById('btnShowInlineAddForm');
+            const backBtn = document.getElementById('btnHideInlineAddForm');
+
+            if (promptEl) promptEl.classList.add('hidden');
+            if (formEl) formEl.classList.add('hidden');
+            if (addBtn) addBtn.classList.add('hidden');
+            if (backBtn) backBtn.classList.remove('hidden');
+            if (viewerEl) viewerEl.classList.remove('hidden');
+
+            // Reset profile drawer to collapsed by default
+            const detailsEl = document.getElementById('inlineViewProfileDetails');
+            const toggleBtn = document.getElementById('btnToggleInlineProfile');
+            const chevronEl = document.getElementById('inlineProfileChevron');
+            if (detailsEl) detailsEl.classList.add('hidden');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+            if (chevronEl) chevronEl.classList.remove('rotate-180');
+
+            // Populate compact header & collapsible metadata
+            document.getElementById('inlineViewSubjectTitle').textContent = cleanString(rec.subject);
+            document.getElementById('inlineMetaIdStatus').textContent = `#${rec.id} • ${isClosed ? 'Closed' : 'Open'}`;
+            document.getElementById('inlineMetaFileNos').textContent = [cleanString(rec.comp_no), cleanString(rec.efile_no), cleanString(rec.hard_file_no)].filter(Boolean).join(' / ') || 'Unnumbered';
+            document.getElementById('inlineMetaCatVol').textContent = `${cat.code}${cleanString(rec.volume_label) ? ' • ' + cleanString(rec.volume_label) : ''}`;
+            document.getElementById('inlineMetaFyDept').textContent = `${cleanString(rec.financial_year) || '—'} • ${cleanString(rec.department) || 'SPM-NIWAS'}`;
+            document.getElementById('inlineViewerFilenameLabel').textContent = cleanString(rec.pdf_stored_name) || 'document.pdf';
+
+            const iframeEl = document.getElementById('inlinePdfIframe');
+            const sourceBadge = document.getElementById('inlineViewerSourceBadge');
+            if (iframeEl.dataset.blobUrl) {
+                URL.revokeObjectURL(iframeEl.dataset.blobUrl);
+                delete iframeEl.dataset.blobUrl;
+            }
+
+            const driveId = cleanString(rec.drive_file_id);
+            if (driveId) {
+                iframeEl.src = `https://drive.google.com/file/d/${driveId}/preview`;
+                if (sourceBadge) sourceBadge.textContent = 'Live Google Drive PDF Embed';
+            } else {
+                const blobUrl = buildDummyPdfBlobUrl(rec);
+                iframeEl.dataset.blobUrl = blobUrl;
+                iframeEl.src = blobUrl;
+                if (sourceBadge) sourceBadge.textContent = 'Embedded Scanned PDF (Dummy Dossier)';
+            }
+
+            if (viewerEl) {
+                requestAnimationFrame(() => {
+                    viewerEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
+        }
+
+        function toggleInlineViewProfileDetails() {
+            const detailsEl = document.getElementById('inlineViewProfileDetails');
+            const toggleBtn = document.getElementById('btnToggleInlineProfile');
+            const chevronEl = document.getElementById('inlineProfileChevron');
+            if (!detailsEl) return;
+            const willOpen = detailsEl.classList.contains('hidden');
+            detailsEl.classList.toggle('hidden', !willOpen);
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(willOpen));
+            if (chevronEl) chevronEl.classList.toggle('rotate-180', willOpen);
+        }
+
+        function editFromInlineViewer() {
+            if (!state.activeInlineViewRecordId) return;
+            openInlineEditFile(state.activeInlineViewRecordId);
+        }
+
+        function downloadInlinePdf() {
+            if (!state.activeInlineViewRecordId) return;
+            const rec = records.find(r => Number(r.id) === Number(state.activeInlineViewRecordId));
+            if (!rec) return;
+
+            const filename = cleanString(rec.pdf_stored_name) || `archive_record_${rec.id}.pdf`;
+            const driveId = cleanString(rec.drive_file_id);
+
+            if (driveId) {
+                window.open(`https://drive.google.com/uc?export=download&id=${driveId}`, '_blank', 'noopener,noreferrer');
+                showToast(`Downloading "${filename}"`);
+                return;
+            }
+
+            const blobUrl = buildDummyPdfBlobUrl(rec);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+            showToast(`Downloaded "${filename}"`);
+        }
+
+        function saveInlineAddFile(e) {
+            e.preventDefault();
+            if (!validateInlineDateOrder()) return;
+
+            const existingId = cleanString(document.getElementById('inlineEditRecordId')?.value);
+            const today = new Date().toISOString().slice(0, 10);
+            const pdfName = cleanString(document.getElementById('addPdfName').value);
+            const isDuplicatePdf = records.some(r =>
+                Number(r.id) !== Number(existingId) &&
+                cleanString(r.pdf_stored_name).toLowerCase() === pdfName.toLowerCase()
+            );
+            if (isDuplicatePdf) {
+                showToast('A file with this PDF stored name already exists in the archive.', 'error');
+                return;
+            }
+
+            const recordId = existingId
+                ? Number(existingId)
+                : (Number(document.getElementById('addIdDisplay').value) || (records.length ? Math.max(...records.map(r => Number(r.id))) + 1 : 1));
+
+            const payload = {
+                id: recordId,
+                list_id: Number(document.getElementById('addListId').value || 1),
+                comp_no: cleanString(document.getElementById('addCompNo').value),
+                efile_no: cleanString(document.getElementById('addEfileNo').value),
+                hard_file_no: cleanString(document.getElementById('addHardFileNo').value),
+                department: cleanString(document.getElementById('addDepartment').value || 'SPM-NIWAS'),
+                format_type: cleanString(document.getElementById('addFormatType').value || 'HARD_COPY'),
+                subject: cleanString(document.getElementById('addSubject').value),
+                volume_label: cleanString(document.getElementById('addVolume').value),
+                financial_year: cleanString(document.getElementById('addFy').value),
+                created_date: cleanString(document.getElementById('addCreatedDate').value || today),
+                date_opened: cleanString(document.getElementById('addOpened').value),
+                date_closed: cleanString(document.getElementById('addClosed').value),
+                pdf_stored_name: pdfName,
+                drive_file_id: cleanString(document.getElementById('addDriveId').value)
+            };
+
+            if (existingId) {
+                const idx = records.findIndex(r => Number(r.id) === Number(existingId));
+                if (idx !== -1) records[idx] = { ...records[idx], ...payload };
+                e.target.reset();
+                hideInlineAddFileForm();
+                updateHeaderStats();
+                showToast(`Updated metadata for file #${payload.id}`);
+            } else {
+                records.unshift(payload);
+                state.addedRecordIds.unshift(payload.id);
+                state.managePage = 1;
+                e.target.reset();
+                hideInlineAddFileForm();
+                updateHeaderStats();
+                showToast(`Added file #${payload.id} to repository`);
+            }
+        }
+
+        function applyBrandLogoAcrossApp(dataUrl, fileName = '') {
+            if (!dataUrl) return;
+            state.brandLogoDataUrl = dataUrl;
+            try {
+                localStorage.setItem('spmniwas_brand_logo', dataUrl);
+                if (fileName) localStorage.setItem('spmniwas_brand_logo_name', fileName);
+            } catch (err) {
+                // Ignore storage quota restrictions
+            }
+
+            // 1. Update Title Bar Header Logo
+            const headerLogoBox = document.querySelector('header .w-11.h-11');
+            if (headerLogoBox) {
+                headerLogoBox.innerHTML = `<img src="${dataUrl}" alt="SPM-NIWAS Logo" class="w-full h-full object-contain p-1 rounded-xl">`;
+            }
+
+            // 2. Update Admin Logo Preview Box & Meta Label
+            const previewBox = document.getElementById('adminLogoPreviewBox');
+            if (previewBox) {
+                previewBox.innerHTML = `<img src="${dataUrl}" alt="Institutional Logo Preview" class="w-full h-full object-contain p-1.5">`;
+            }
+            const metaText = document.getElementById('logoFileMetaText');
+            if (metaText && fileName) {
+                metaText.textContent = `Active brand asset: ${fileName} — applied to Title Bar, Favicon & Login branding.`;
+            }
+
+            // 3. Update Official Cover Sheet Header Logo & Any Login Brand Targets
+            const coverLogo = document.getElementById('coverSheetBrandLogo');
+            if (coverLogo) {
+                coverLogo.innerHTML = `<img src="${dataUrl}" alt="Institutional Emblem" class="w-full h-full object-contain">`;
+                coverLogo.classList.remove('hidden');
+            }
+            document.querySelectorAll('[data-brand-logo]').forEach(el => {
+                el.innerHTML = `<img src="${dataUrl}" alt="Institutional Logo" class="w-full h-full object-contain">`;
+            });
+
+            // 4. Update Browser Favicon dynamically
+            let faviconEl = document.querySelector("link[rel~='icon']");
+            if (!faviconEl) {
+                faviconEl = document.createElement('link');
+                faviconEl.rel = 'icon';
+                document.head.appendChild(faviconEl);
+            }
+            faviconEl.href = dataUrl;
+        }
+
+        function handleLogoUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const validTypes = ['image/jpeg', 'image/jpg', 'image/svg+xml', 'image/png'];
+            const validExt = /\.(jpe?g|svg|png)$/i.test(file.name);
+            if (!validTypes.includes(file.type) && !validExt) {
+                showToast('Please select a valid .jpg, .svg, or .png file.', 'error');
+                event.target.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                applyBrandLogoAcrossApp(e.target.result, file.name);
+                showToast('Updated institutional logo across title bar, favicon, and login branding');
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function resetInstitutionalLogo() {
+            state.brandLogoDataUrl = '';
+            try {
+                localStorage.removeItem('spmniwas_brand_logo');
+                localStorage.removeItem('spmniwas_brand_logo_name');
+            } catch (err) {}
+
+            const defaultIcon = `<i class="fa-solid fa-landmark text-amber-400 text-xl"></i>`;
+            const defaultPreviewIcon = `<i class="fa-solid fa-landmark text-amber-400 text-2xl"></i>`;
+            const previewBox = document.getElementById('adminLogoPreviewBox');
+            const headerLogoBox = document.querySelector('header .w-11.h-11');
+            const coverLogo = document.getElementById('coverSheetBrandLogo');
+            const metaText = document.getElementById('logoFileMetaText');
+            const faviconEl = document.querySelector("link[rel~='icon']");
+
+            if (previewBox) previewBox.innerHTML = defaultPreviewIcon;
+            if (headerLogoBox) headerLogoBox.innerHTML = defaultIcon;
+            if (coverLogo) {
+                coverLogo.innerHTML = '';
+                coverLogo.classList.add('hidden');
+            }
+            if (metaText) metaText.textContent = 'Default emblem active. Accepted formats: JPG, SVG, PNG.';
+            if (faviconEl) faviconEl.remove();
+            showToast('Restored default institutional emblem');
+        }
+
+        function toggleAddedFilesSort(col) {
+            if (state.addedSortCol === col) {
+                state.addedSortDir = state.addedSortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                state.addedSortCol = col;
+                state.addedSortDir = 'asc';
+            }
+            state.managePage = 1;
+            renderAddedFilesTable();
+        }
+
+        function handleManageFilesSearch() {
+            const input = document.getElementById('manageFilesSearchInput');
+            const clearBtn = document.getElementById('clearManageFilesSearchBtn');
+            state.manageSearchQuery = input ? input.value : '';
+            state.managePage = 1;
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', cleanString(state.manageSearchQuery) === '');
+            }
+            renderAddedFilesTable();
+        }
+
+        function clearManageFilesSearch() {
+            const input = document.getElementById('manageFilesSearchInput');
+            const clearBtn = document.getElementById('clearManageFilesSearchBtn');
+            if (input) input.value = '';
+            state.manageSearchQuery = '';
+            state.managePage = 1;
+            if (clearBtn) clearBtn.classList.add('hidden');
+            renderAddedFilesTable();
+        }
+
+        function goToManageFilesPage(page) {
+            state.managePage = page;
+            renderAddedFilesTable();
+        }
+
+        function renderAddedFilesTable() {
+            const tbody = document.getElementById('addedFilesTableBody');
+            const emptyState = document.getElementById('addedFilesEmptyState');
+            const countBadge = document.getElementById('addedFilesCountBadge');
+            const paginationBar = document.getElementById('manageFilesPaginationBar');
+            const paginationInfo = document.getElementById('manageFilesPaginationInfo');
+            const paginationControls = document.getElementById('manageFilesPaginationControls');
+            if (!tbody) return;
+
+            const addedSet = new Set(state.addedRecordIds.map(Number));
+            const tokens = cleanString(state.manageSearchQuery)
+                .toLowerCase()
+                .split(/\s+/)
+                .filter(Boolean);
+
+            const addedList = records.filter(r => {
+                if (!addedSet.has(Number(r.id))) return false;
+                if (tokens.length === 0) return true;
+
+                const cat = getCategoryById(r.list_id);
+                const statusLabel = cleanString(r.date_closed) !== '' ? 'closed' : 'open active';
+                const searchableHaystack = [
+                    r.id,
+                    `#${r.id}`,
+                    r.subject,
+                    r.comp_no,
+                    r.efile_no,
+                    r.hard_file_no,
+                    r.volume_label,
+                    r.financial_year,
+                    r.created_date,
+                    r.date_opened,
+                    r.date_closed,
+                    r.department,
+                    r.format_type,
+                    r.pdf_stored_name,
+                    r.drive_file_id,
+                    cat.name,
+                    cat.code,
+                    statusLabel
+                ].map(v => cleanString(v).toLowerCase()).join(' ');
+
+                // Every whitespace-separated token must appear as a substring across the combined fields
+                return tokens.every(token => searchableHaystack.includes(token));
+            });
+
+            if (countBadge) countBadge.textContent = addedList.length;
+
+            // Update sort indicator icons
+            ['subject', 'comp_no', 'list_id', 'financial_year', 'created_date'].forEach(col => {
+                const iconEl = document.getElementById(`sortIcon_${col}`);
+                if (!iconEl) return;
+                if (state.addedSortCol === col) {
+                    iconEl.className = 'text-navy-900';
+                    iconEl.innerHTML = state.addedSortDir === 'asc'
+                        ? '<i class="fa-solid fa-arrow-up-short-wide"></i>'
+                        : '<i class="fa-solid fa-arrow-down-wide-short"></i>';
+                } else {
+                    iconEl.className = 'text-slate-400';
+                    iconEl.innerHTML = '<i class="fa-solid fa-sort"></i>';
+                }
+            });
+
+            if (addedList.length === 0) {
+                tbody.innerHTML = '';
+                if (paginationBar) paginationBar.classList.add('hidden');
+                if (emptyState) {
+                    emptyState.innerHTML = tokens.length > 0
+                        ? `No files match <strong>"${cleanString(state.manageSearchQuery)}"</strong>. <button type="button" onclick="clearManageFilesSearch()" class="underline text-navy-900 font-semibold ml-1">Clear search</button>`
+                        : `No files indexed yet. Click <strong>Add</strong> above to index a file.`;
+                    emptyState.classList.remove('hidden');
+                }
+                return;
+            }
+            if (emptyState) emptyState.classList.add('hidden');
+
+            const dirMultiplier = state.addedSortDir === 'asc' ? 1 : -1;
+            const sorted = [...addedList].sort((a, b) => {
+                let valA = '';
+                let valB = '';
+                if (state.addedSortCol === 'list_id') {
+                    valA = getCategoryById(a.list_id).code.toLowerCase();
+                    valB = getCategoryById(b.list_id).code.toLowerCase();
+                } else {
+                    valA = cleanString(a[state.addedSortCol]).toLowerCase();
+                    valB = cleanString(b[state.addedSortCol]).toLowerCase();
+                }
+                return valA.localeCompare(valB, undefined, { numeric: true, sensitivity: 'base' }) * dirMultiplier;
+            });
+
+            // Auto-pagination after 50 records
+            const pageSize = state.managePageSize || 50;
+            const totalRecords = sorted.length;
+            const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+            if (state.managePage > totalPages) state.managePage = totalPages;
+            if (state.managePage < 1) state.managePage = 1;
+
+            const startIdx = (state.managePage - 1) * pageSize;
+            const endIdx = Math.min(startIdx + pageSize, totalRecords);
+            const paginatedItems = sorted.slice(startIdx, endIdx);
+
+            if (paginationBar) {
+                if (totalRecords > pageSize) {
+                    paginationBar.classList.remove('hidden');
+                    if (paginationInfo) {
+                        paginationInfo.innerHTML = `Showing <strong class="text-slate-900">${startIdx + 1}–${endIdx}</strong> of <strong class="text-slate-900">${totalRecords}</strong> files`;
+                    }
+                    if (paginationControls) {
+                        let controlsHtml = `
+                            <button type="button"
+                                    onclick="goToManageFilesPage(${state.managePage - 1})"
+                                    ${state.managePage === 1 ? 'disabled' : ''}
+                                    class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none font-medium text-slate-700 transition">
+                                Prev
+                            </button>
+                        `;
+                        for (let p = 1; p <= totalPages; p++) {
+                            if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - state.managePage) <= 1) {
+                                const activeCls = p === state.managePage
+                                    ? 'bg-navy-900 text-white border-navy-900 font-semibold'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+                                controlsHtml += `
+                                    <button type="button"
+                                            onclick="goToManageFilesPage(${p})"
+                                            class="px-2.5 py-1 rounded-lg border ${activeCls} transition">
+                                        ${p}
+                                    </button>
+                                `;
+                            } else if (p === state.managePage - 2 || p === state.managePage + 2) {
+                                controlsHtml += `<span class="px-1 text-slate-400">…</span>`;
+                            }
+                        }
+                        controlsHtml += `
+                            <button type="button"
+                                    onclick="goToManageFilesPage(${state.managePage + 1})"
+                                    ${state.managePage === totalPages ? 'disabled' : ''}
+                                    class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none font-medium text-slate-700 transition">
+                                Next
+                            </button>
+                        `;
+                        paginationControls.innerHTML = controlsHtml;
+                    }
+                } else {
+                    paginationBar.classList.add('hidden');
+                }
+            }
+
+            tbody.innerHTML = paginatedItems.map(rec => {
+                const cat = getCategoryById(rec.list_id);
+                const comp = cleanString(rec.comp_no);
+                const efile = cleanString(rec.efile_no);
+                const hard = cleanString(rec.hard_file_no);
+                const vol = cleanString(rec.volume_label);
+                const dept = cleanString(rec.department);
+                const fmt = cleanString(rec.format_type);
+                const opened = cleanString(rec.date_opened);
+                const closed = cleanString(rec.date_closed);
+                const isClosed = closed !== '';
+
+                return `
+                    <tr class="hover:bg-slate-50 transition align-top">
+                        <td class="py-3 px-4">
+                            <div class="font-medium text-slate-900 line-clamp-2">${cleanString(rec.subject)}</div>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                <span class="font-mono text-[10px] text-slate-500 font-semibold">#${rec.id}</span>
+                                ${vol ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">${vol}</span>` : ''}
+                                ${fmt ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">${fmt}</span>` : ''}
+                                <span class="font-mono text-[10px] text-slate-400 truncate max-w-[190px]" title="${cleanString(rec.pdf_stored_name)}">
+                                    <i class="fa-regular fa-file-pdf text-rose-500 mr-0.5"></i>${cleanString(rec.pdf_stored_name)}
+                                </span>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 font-mono text-[11px] space-y-0.5">
+                            ${comp ? `<div class="font-semibold text-navy-900">${comp}</div>` : ''}
+                            ${efile ? `<div class="text-slate-700">${efile}</div>` : ''}
+                            ${hard ? `<div class="text-[10px] text-slate-500">Hard: ${hard}</div>` : ''}
+                            ${!comp && !efile && !hard ? `<span class="text-slate-400">—</span>` : ''}
+                        </td>
+                        <td class="py-3 px-4 space-y-1">
+                            <span class="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium">${cat.code}</span>
+                            ${dept ? `<div class="text-[11px] text-slate-500">${dept}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-4 text-[11px] space-y-0.5">
+                            <div class="text-slate-800 font-semibold">${cleanString(rec.financial_year) || '—'}</div>
+                            ${opened ? `<div class="text-[10px] text-slate-500">Opened: ${opened}</div>` : ''}
+                            ${closed ? `<div class="text-[10px] text-slate-500">Closed: ${closed}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-4 space-y-1">
+                            ${isClosed
+                                ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">Closed</span>`
+                                : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Open</span>`
+                            }
+                            <div class="font-mono text-[10px] text-slate-400">${cleanString(rec.created_date) || '—'}</div>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                            <button type="button" onclick="openInlinePdfViewer(${rec.id})" class="px-2 py-1 rounded bg-white hover:bg-navy-900 text-slate-700 hover:text-white border border-slate-300 text-[11px] font-medium transition">
+                                View
+                            </button>
+                            <button type="button" onclick="openInlineEditFile(${rec.id})" class="px-2 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-medium transition">
+                                Edit
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function deleteRecord(id) {
+            records = records.filter(r => Number(r.id) !== Number(id));
+            renderAdminView();
+            updateHeaderStats();
+            showToast(`Removed record #${id} from repository`, 'warning');
+        }
+
+        function renderAdminView() {
+            switchAdminTab(state.adminTab || 'addFile');
+        }
+
+        // 6. USER VIEW: FILTERING, GROUPING & RENDERING
+        function getUserVisibleRecords() {
+            const visibleListIds = new Set(masterCategories.filter(c => c.visibleToUsers).map(c => Number(c.id)));
+            return records.filter(r => visibleListIds.has(Number(r.list_id)));
+        }
+
+        function getFilteredRecords() {
+            const q = cleanString(state.searchQuery).toLowerCase();
+            return getUserVisibleRecords().filter(rec => {
+                if (state.selectedListId !== 'ALL' && Number(rec.list_id) !== Number(state.selectedListId)) {
+                    return false;
+                }
+                if (state.selectedFy !== 'ALL' && cleanString(rec.financial_year) !== state.selectedFy) {
+                    return false;
+                }
+                const isClosed = cleanString(rec.date_closed) !== '';
+                if (state.selectedStatus === 'OPEN' && isClosed) return false;
+                if (state.selectedStatus === 'CLOSED' && !isClosed) return false;
+
+                if (q) {
+                    const haystack = [
+                        rec.id,
+                        rec.comp_no,
+                        rec.efile_no,
+                        rec.hard_file_no,
+                        rec.subject,
+                        rec.volume_label,
+                        rec.financial_year,
+                        rec.pdf_stored_name,
+                        getCategoryById(rec.list_id).name
+                    ].map(v => cleanString(v).toLowerCase()).join(' ');
+                    if (!haystack.includes(q)) return false;
+                }
+                return true;
+            });
+        }
+
+        function updateHeaderStats() {
+            const visible = getUserVisibleRecords();
+            const openCount = visible.filter(r => cleanString(r.date_closed) === '').length;
+            const closedCount = visible.length - openCount;
+
+            const totalEl = document.getElementById('headerTotalCount');
+            const openEl = document.getElementById('headerOpenCount');
+            const closedEl = document.getElementById('headerClosedCount');
+            if (totalEl) totalEl.textContent = visible.length;
+            if (openEl) openEl.textContent = openCount;
+            if (closedEl) closedEl.textContent = closedCount;
+        }
+
+        function populateFinancialYearDropdown() {
+            const fySelect = document.getElementById('fyFilterSelect');
+            const currentVal = fySelect.value;
+            const years = [...new Set(records.map(r => cleanString(r.financial_year)).filter(Boolean))].sort().reverse();
+
+            fySelect.innerHTML = `<option value="ALL">All Financial Years (${years.length})</option>` +
+                years.map(fy => `<option value="${fy}">${fy}</option>`).join('');
+
+            if (years.includes(currentVal)) {
+                fySelect.value = currentVal;
+            }
+        }
+
+        function renderCategorySidebar() {
+            const container = document.getElementById('categoryFilterList');
+            const visibleRecords = getUserVisibleRecords();
+            const visibleCats = masterCategories.filter(c => c.visibleToUsers);
+
+            let html = `
+                <button onclick="selectCategory('ALL')"
+                        class="w-full text-left px-3 py-2.5 rounded-lg text-xs flex items-center justify-between gap-2 transition ${state.selectedListId === 'ALL' ? 'bg-navy-900 text-white font-semibold shadow-xs' : 'text-slate-700 hover:bg-slate-100'}">
+                    <span class="truncate">All Accessible Categories</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-mono ${state.selectedListId === 'ALL' ? 'bg-navy-700 text-amber-300' : 'bg-slate-100 text-slate-600'}">
+                        ${visibleRecords.length}
+                    </span>
+                </button>
+            `;
+
+            visibleCats.forEach(cat => {
+                const count = visibleRecords.filter(r => Number(r.list_id) === Number(cat.id)).length;
+                const active = Number(state.selectedListId) === Number(cat.id);
+                html += `
+                    <button onclick="selectCategory(${cat.id})"
+                            class="w-full text-left px-3 py-2.5 rounded-lg text-xs flex items-start justify-between gap-2 transition ${active ? 'bg-navy-900 text-white font-semibold shadow-xs' : 'text-slate-700 hover:bg-slate-100'}">
+                        <div class="min-w-0">
+                            <div class="text-[10px] font-bold uppercase tracking-wider ${active ? 'text-amber-300' : 'text-slate-400'}">
+                                List #${cat.id}
+                            </div>
+                            <div class="leading-snug mt-0.5 line-clamp-2">${cat.name}</div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-mono shrink-0 mt-0.5 ${active ? 'bg-navy-700 text-white' : 'bg-slate-100 text-slate-600'}">
+                            ${count}
+                        </span>
+                    </button>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function selectCategory(listId) {
+            state.selectedListId = listId;
+            renderUserView();
+        }
+
+        function applyFilters() {
+            state.searchQuery = document.getElementById('searchInput').value;
+            state.selectedFy = document.getElementById('fyFilterSelect').value;
+            state.selectedStatus = document.getElementById('statusFilterSelect').value;
+
+            const clearBtn = document.getElementById('clearSearchBtn');
+            if (state.searchQuery || state.selectedListId !== 'ALL' || state.selectedFy !== 'ALL' || state.selectedStatus !== 'ALL') {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+            renderUserTable();
+        }
+
+        function clearAllFilters() {
+            state.selectedListId = 'ALL';
+            state.searchQuery = '';
+            state.selectedFy = 'ALL';
+            state.selectedStatus = 'ALL';
+            document.getElementById('searchInput').value = '';
+            document.getElementById('fyFilterSelect').value = 'ALL';
+            document.getElementById('statusFilterSelect').value = 'ALL';
+            document.getElementById('clearSearchBtn').classList.add('hidden');
+            renderUserView();
+        }
+
+        function toggleGroupExpand(groupKey) {
+            if (state.expandedGroups.has(groupKey)) {
+                state.expandedGroups.delete(groupKey);
+            } else {
+                state.expandedGroups.add(groupKey);
+            }
+            renderUserTable();
+        }
+
+        function renderRecordRowHtml(rec, isChild = false) {
+            const cat = getCategoryById(rec.list_id);
+            const isClosed = cleanString(rec.date_closed) !== '';
+            const comp = cleanString(rec.comp_no);
+            const efile = cleanString(rec.efile_no);
+            const hard = cleanString(rec.hard_file_no);
+            const vol = cleanString(rec.volume_label);
+
+            return `
+                <tr onclick="openDocumentDrawer(${rec.id})"
+                    class="cursor-pointer transition ${isChild ? 'bg-indigo-50/30 hover:bg-indigo-50/70' : 'hover:bg-blue-50/50'}">
+                    <td class="py-3.5 px-4 font-mono text-xs text-slate-500 align-top">
+                        ${isChild ? '<span class="text-indigo-400 mr-1">↳</span>' : ''}#${rec.id}
+                    </td>
+                    <td class="py-3.5 px-4 align-top space-y-1">
+                        ${comp ? `<div class="font-mono text-xs font-semibold text-navy-900">${comp}</div>` : ''}
+                        ${efile ? `<div class="font-mono text-[11px] text-slate-600">${efile}</div>` : ''}
+                        ${hard ? `<div class="font-mono text-[10px] text-slate-400">Hard: ${hard}</div>` : ''}
+                        ${!comp && !efile && !hard ? `<span class="text-[11px] italic text-slate-400">Unnumbered File</span>` : ''}
+                    </td>
+                    <td class="py-3.5 px-4 align-top">
+                        <div class="flex items-start gap-2">
+                            <p class="text-xs sm:text-sm font-medium text-slate-800 leading-snug line-clamp-2">
+                                ${cleanString(rec.subject)}
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            ${vol ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">${vol}</span>` : ''}
+                            <span class="xl:hidden px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">${cat.code}</span>
+                            <span class="font-mono text-[10px] text-slate-400 truncate max-w-[180px]">${cleanString(rec.pdf_stored_name)}</span>
+                        </div>
+                    </td>
+                    <td class="py-3.5 px-4 align-top hidden xl:table-cell">
+                        <span class="inline-block px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium leading-tight">
+                            ${cat.code}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 align-top text-xs font-medium text-slate-700">
+                        ${cleanString(rec.financial_year) || '—'}
+                    </td>
+                    <td class="py-3.5 px-4 align-top">
+                        ${isClosed
+                            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">Closed</span>`
+                            : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Open</span>`
+                        }
+                    </td>
+                    <td class="py-3.5 px-4 align-top text-right">
+                        <button onclick="event.stopPropagation(); openDocumentDrawer(${rec.id})"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-navy-900 text-navy-900 hover:text-white border border-slate-300 hover:border-navy-900 shadow-2xs transition">
+                            <i class="fa-regular fa-file-pdf text-rose-600"></i>
+                            <span>View</span>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }
+
+        function renderUserTable() {
+            const filtered = getFilteredRecords();
+            const tbody = document.getElementById('recordsTableBody');
+            const emptyState = document.getElementById('emptyResultsState');
+
+            document.getElementById('visibleResultsCount').textContent = filtered.length;
+            const catLabel = state.selectedListId === 'ALL'
+                ? 'across all categories'
+                : `in "${getCategoryById(state.selectedListId).name}"`;
+            document.getElementById('activeCategoryLabel').textContent = catLabel;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            if (state.displayMode === 'flat') {
+                tbody.innerHTML = filtered.map(rec => renderRecordRowHtml(rec, false)).join('');
+            } else {
+                // Group multi-volume records by normalized Comp No. or E-File No.
+                const groups = new Map();
+                filtered.forEach(rec => {
+                    const key = normalizeGroupKey(rec);
+                    if (!groups.has(key)) groups.set(key, []);
+                    groups.get(key).push(rec);
+                });
+
+                let html = '';
+                groups.forEach((items, key) => {
+                    if (items.length === 1) {
+                        html += renderRecordRowHtml(items[0], false);
+                    } else {
+                        const first = items[0];
+                        const isExpanded = state.expandedGroups.has(key);
+                        const cat = getCategoryById(first.list_id);
+                        const identifier = cleanString(first.comp_no) || cleanString(first.efile_no);
+
+                        html += `
+                            <tr onclick="toggleGroupExpand('${key}')"
+                                class="cursor-pointer bg-slate-50/90 hover:bg-indigo-50/60 transition border-l-4 border-indigo-600">
+                                <td class="py-3.5 px-4 font-mono text-xs font-bold text-indigo-700 align-top">
+                                    <i class="fa-solid ${isExpanded ? 'fa-chevron-down' : 'fa-chevron-right'} mr-1"></i>
+                                </td>
+                                <td class="py-3.5 px-4 align-top">
+                                    <div class="font-mono text-xs font-bold text-navy-900">${identifier}</div>
+                                    <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                                        <i class="fa-solid fa-layer-group"></i> ${items.length} Volumes
+                                    </span>
+                                </td>
+                                <td class="py-3.5 px-4 align-top">
+                                    <p class="text-xs sm:text-sm font-semibold text-slate-900 line-clamp-1">${cleanString(first.subject)}</p>
+                                    <div class="text-[11px] text-indigo-700 font-medium mt-1">
+                                        Click to ${isExpanded ? 'collapse' : 'expand'} volumes: ${items.map(i => cleanString(i.volume_label) || `#${i.id}`).join(', ')}
+                                    </div>
+                                </td>
+                                <td class="py-3.5 px-4 align-top hidden xl:table-cell">
+                                    <span class="inline-block px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-medium">
+                                        ${cat.code}
+                                    </span>
+                                </td>
+                                <td class="py-3.5 px-4 align-top text-xs text-slate-600">Multi-FY</td>
+                                <td class="py-3.5 px-4 align-top">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">Thread</span>
+                                </td>
+                                <td class="py-3.5 px-4 align-top text-right">
+                                    <button class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+                                        ${isExpanded ? 'Collapse' : 'Expand'}
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                        if (isExpanded) {
+                            html += items.map(subRec => renderRecordRowHtml(subRec, true)).join('');
+                        }
+                    }
+                });
+                tbody.innerHTML = html;
+            }
+        }
+
+        function renderUserView() {
+            updateHeaderStats();
+            populateFinancialYearDropdown();
+            renderCategorySidebar();
+            renderUserTable();
+        }
+
+        // 7. SPLIT-SCREEN DOCUMENT DRAWER
+        function openDocumentDrawer(recordId) {
+            const rec = records.find(r => Number(r.id) === Number(recordId));
+            if (!rec) return;
+            state.activeDrawerRecordId = rec.id;
+
+            const cat = getCategoryById(rec.list_id);
+            const isClosed = cleanString(rec.date_closed) !== '';
+
+            document.getElementById('drawerRecordId').textContent = `Archive Record #${rec.id}`;
+            document.getElementById('drawerCategoryBadge').textContent = cat.name;
+            document.getElementById('drawerSubjectTitle').textContent = cleanString(rec.subject);
+
+            document.getElementById('metaCompNo').textContent = cleanString(rec.comp_no) || 'Not Recorded';
+            document.getElementById('metaEfileNo').textContent = cleanString(rec.efile_no) || 'Not Recorded';
+            document.getElementById('metaHardFileNo').textContent = cleanString(rec.hard_file_no) || 'Not Recorded';
+            document.getElementById('metaVolume').textContent = cleanString(rec.volume_label) || 'Single / Main Volume';
+            document.getElementById('metaFy').textContent = cleanString(rec.financial_year) || '—';
+            document.getElementById('metaOpened').textContent = cleanString(rec.date_opened) || '—';
+            document.getElementById('metaClosed').innerHTML = isClosed
+                ? `<span class="font-semibold text-slate-800">${cleanString(rec.date_closed)}</span> <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 ml-1">Closed</span>`
+                : `<span class="text-emerald-700 font-semibold">Active / Open File</span>`;
+            document.getElementById('metaDept').textContent = cleanString(rec.department) || 'SPM-NIWAS';
+            document.getElementById('metaFullSubject').textContent = cleanString(rec.subject);
+            document.getElementById('metaPdfUuid').textContent = cleanString(rec.pdf_stored_name);
+            document.getElementById('drawerDriveFileIdInput').value = cleanString(rec.drive_file_id);
+
+            // Populate Cover Sheet Preview
+            document.getElementById('sheetFileRef').textContent = [cleanString(rec.comp_no), cleanString(rec.efile_no), cleanString(rec.hard_file_no)].filter(Boolean).join(' • ') || `Archive ID #${rec.id}`;
+            document.getElementById('sheetFyStatus').textContent = `FY ${cleanString(rec.financial_year) || 'N/A'} • ${isClosed ? 'CLOSED' : 'OPEN'}`;
+            document.getElementById('sheetSubject').textContent = cleanString(rec.subject);
+            document.getElementById('sheetPdfName').textContent = cleanString(rec.pdf_stored_name);
+            document.getElementById('sheetFooterId').textContent = `Archive ID: #${rec.id} | List #${rec.list_id}`;
+
+            // Toggle Iframe vs Cover Sheet based on whether a specific Drive File ID is linked
+            const iframe = document.getElementById('drivePdfIframe');
+            const cover = document.getElementById('coverSheetPreview');
+            const badge = document.getElementById('previewModeBadge');
+            const driveId = cleanString(rec.drive_file_id);
+
+            if (driveId) {
+                iframe.src = `https://drive.google.com/file/d/${driveId}/preview`;
+                iframe.classList.remove('hidden');
+                cover.classList.add('hidden');
+                badge.textContent = 'Live Google Drive PDF Embed';
+            } else {
+                iframe.src = '';
+                iframe.classList.add('hidden');
+                cover.classList.remove('hidden');
+                badge.textContent = 'Official Index Cover Sheet';
+            }
+
+            document.getElementById('documentDrawer').classList.remove('hidden');
+        }
+
+        function closeDocumentDrawer() {
+            document.getElementById('documentDrawer').classList.add('hidden');
+            document.getElementById('drivePdfIframe').src = '';
+            state.activeDrawerRecordId = null;
+        }
+
+        function copyPdfUuid() {
+            const uuidText = document.getElementById('metaPdfUuid').textContent;
+            const tempInput = document.createElement('input');
+            tempInput.value = uuidText;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(`Copied "${uuidText}" — paste in Drive folder search`);
+        }
+
+        function saveDriveFileIdMapping() {
+            if (!state.activeDrawerRecordId) return;
+            const rec = records.find(r => Number(r.id) === Number(state.activeDrawerRecordId));
+            if (!rec) return;
+            rec.drive_file_id = cleanString(document.getElementById('drawerDriveFileIdInput').value);
+            openDocumentDrawer(rec.id);
+            showToast(rec.drive_file_id ? 'Linked Google Drive File ID for live preview' : 'Cleared Drive File ID');
+        }
+
+        function openEditFromDrawer() {
+            const id = state.activeDrawerRecordId;
+            closeDocumentDrawer();
+            if (state.role === 'admin') {
+                openInlineEditFile(id);
+            } else {
+                openRecordModal(id);
+            }
+        }
+
+        // 9. ADD / EDIT RECORD MODAL
+        function openRecordModal(id) {
+            const select = document.getElementById('fieldListId');
+            select.innerHTML = masterCategories.map(c => `<option value="${c.id}">#${c.id} - ${c.name}</option>`).join('');
+            const today = new Date().toISOString().slice(0, 10);
+
+            if (id === null) {
+                const nextId = records.length ? Math.max(...records.map(r => Number(r.id))) + 1 : 1;
+                document.getElementById('recordModalTitle').textContent = 'Add New File Record';
+                document.getElementById('editRecordId').value = '';
+                document.getElementById('fieldIdDisplay').value = nextId;
+                document.getElementById('fieldCompNo').value = '';
+                document.getElementById('fieldEfileNo').value = '';
+                document.getElementById('fieldHardFileNo').value = '';
+                document.getElementById('fieldDepartment').value = 'Admin';
+                document.getElementById('fieldFormatType').value = 'HARD_COPY';
+                document.getElementById('fieldSubject').value = '';
+                document.getElementById('fieldListId').value = masterCategories[0]?.id || 1;
+                document.getElementById('fieldVolume').value = '';
+                document.getElementById('fieldFy').value = '2025-26';
+                document.getElementById('fieldCreatedDate').value = today;
+                document.getElementById('fieldOpened').value = today;
+                document.getElementById('fieldClosed').value = '';
+                document.getElementById('fieldPdfName').value = `${crypto.randomUUID ? crypto.randomUUID() : Date.now()}.pdf`;
+                document.getElementById('fieldDriveId').value = '';
+            } else {
+                const rec = records.find(r => Number(r.id) === Number(id));
+                if (!rec) return;
+                document.getElementById('recordModalTitle').textContent = `Edit Archive Record #${rec.id}`;
+                document.getElementById('editRecordId').value = rec.id;
+                document.getElementById('fieldIdDisplay').value = rec.id;
+                document.getElementById('fieldCompNo').value = cleanString(rec.comp_no);
+                document.getElementById('fieldEfileNo').value = cleanString(rec.efile_no);
+                document.getElementById('fieldHardFileNo').value = cleanString(rec.hard_file_no);
+                document.getElementById('fieldDepartment').value = cleanString(rec.department || 'Admin');
+                document.getElementById('fieldFormatType').value = cleanString(rec.format_type || 'HARD_COPY');
+                document.getElementById('fieldSubject').value = cleanString(rec.subject);
+                document.getElementById('fieldListId').value = rec.list_id;
+                document.getElementById('fieldVolume').value = cleanString(rec.volume_label);
+                document.getElementById('fieldFy').value = cleanString(rec.financial_year);
+                document.getElementById('fieldCreatedDate').value = cleanString(rec.created_date || today);
+                document.getElementById('fieldOpened').value = cleanString(rec.date_opened);
+                document.getElementById('fieldClosed').value = cleanString(rec.date_closed);
+                document.getElementById('fieldPdfName').value = cleanString(rec.pdf_stored_name);
+                document.getElementById('fieldDriveId').value = cleanString(rec.drive_file_id);
+            }
+
+            document.getElementById('recordModal').classList.remove('hidden');
+        }
+
+        function closeRecordModal() {
+            document.getElementById('recordModal').classList.add('hidden');
+        }
+
+        function saveRecordForm(e) {
+            e.preventDefault();
+            const existingId = document.getElementById('editRecordId').value;
+            const today = new Date().toISOString().slice(0, 10);
+            const payload = {
+                id: existingId ? Number(existingId) : (records.length ? Math.max(...records.map(r => Number(r.id))) + 1 : 1),
+                list_id: Number(document.getElementById('fieldListId').value),
+                comp_no: cleanString(document.getElementById('fieldCompNo').value),
+                efile_no: cleanString(document.getElementById('fieldEfileNo').value),
+                hard_file_no: cleanString(document.getElementById('fieldHardFileNo').value),
+                department: cleanString(document.getElementById('fieldDepartment').value || 'Admin'),
+                format_type: cleanString(document.getElementById('fieldFormatType').value || 'HARD_COPY'),
+                subject: cleanString(document.getElementById('fieldSubject').value),
+                volume_label: cleanString(document.getElementById('fieldVolume').value),
+                financial_year: cleanString(document.getElementById('fieldFy').value),
+                created_date: cleanString(document.getElementById('fieldCreatedDate').value || today),
+                date_opened: cleanString(document.getElementById('fieldOpened').value),
+                date_closed: cleanString(document.getElementById('fieldClosed').value),
+                pdf_stored_name: cleanString(document.getElementById('fieldPdfName').value),
+                drive_file_id: cleanString(document.getElementById('fieldDriveId').value)
+            };
+
+            if (existingId) {
+                const idx = records.findIndex(r => Number(r.id) === Number(existingId));
+                if (idx !== -1) records[idx] = { ...records[idx], ...payload };
+                showToast(`Updated metadata for Record #${payload.id}`);
+            } else {
+                records.unshift(payload);
+            state.addedRecordIds.unshift(payload.id);
+            e.target.reset();
+            hideInlineAddFileForm();
+            showToast(`Added file #${payload.id} to repository`);
+        }
+
+            closeRecordModal();
+            if (state.role === 'user') renderUserView();
+            else renderAdminView();
+        }
+
+        // 10. DIRECT EXCEL (.XLSX / .CSV) INGESTION & EXPORT VIA SHEETJS
+        const quickExcelInputEl = document.getElementById('quickExcelInput');
+        if (quickExcelInputEl) {
+            quickExcelInputEl.addEventListener('change', function (e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function (evt) {
+                    try {
+                        const data = new Uint8Array(evt.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+
+                        // Parse 'List Values' sheet if present
+                        const listSheetName = workbook.SheetNames.find(n => n.toLowerCase().includes('list'));
+                        if (listSheetName) {
+                            const listRows = XLSX.utils.sheet_to_json(workbook.Sheets[listSheetName]);
+                            if (listRows.length > 0) {
+                                masterCategories = listRows.map((row, idx) => {
+                                    const id = Number(row.list_id || row.id || idx + 1);
+                                    const name = cleanString(row.list_name || row.category || row.name || `Category #${id}`);
+                                    return {
+                                        id: id,
+                                        name: name,
+                                        code: `List ${id}`,
+                                        visibleToUsers: true
+                                    };
+                                });
+                            }
+                        }
+
+                        // Parse primary data sheet ('Data Uploaded' or first sheet)
+                        const dataSheetName = workbook.SheetNames.find(n => n.toLowerCase().includes('data')) || workbook.SheetNames[0];
+                        const rawRows = XLSX.utils.sheet_to_json(workbook.Sheets[dataSheetName], { defval: '' });
+
+                        if (rawRows.length === 0) {
+                            showToast('No rows found in the uploaded spreadsheet.', 'error');
+                            return;
+                        }
+
+                        records = rawRows.map((row, index) => ({
+                            id: Number(row.id || index + 1),
+                            list_id: Number(row.list_id || 1),
+                            efile_no: cleanString(row.efile_no),
+                            comp_no: cleanString(row.comp_no),
+                            hard_file_no: cleanString(row.hard_file_no),
+                            subject: cleanString(row.subject),
+                            volume_label: cleanString(row.volume_label),
+                            financial_year: cleanString(row.financial_year),
+                            created_date: cleanString(row.created_date || new Date().toISOString().slice(0, 10)),
+                            date_opened: cleanString(row.date_opened),
+                            date_closed: cleanString(row.date_closed),
+                            department: cleanString(row.department || 'SPM-NIWAS'),
+                            format_type: cleanString(row.format_type || 'HARD_COPY'),
+                            pdf_stored_name: cleanString(row.pdf_stored_name || row.filename || ''),
+                            drive_file_id: cleanString(row.drive_file_id || '')
+                        }));
+
+                        state.addedRecordIds = records.map(r => r.id);
+                        state.managePage = 1;
+                        state.selectedListId = 'ALL';
+                        const badge = document.getElementById('datasetSourceBadge');
+                        if (badge) {
+                            badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+                            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> Loaded "${file.name}" (${records.length} Sanitized Records)`;
+                        }
+
+                        if (state.role === 'user') renderUserView();
+                        else renderAdminView();
+
+                        showToast(`Successfully imported & sanitized ${records.length} records from ${file.name}`);
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Failed to parse Excel file. Please check the file format.', 'error');
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+                e.target.value = '';
+            });
+        }
+
+        function exportCurrentExcel() {
+            try {
+                const dataToExport = (state.role === 'user' ? getFilteredRecords() : records).map(r => ({
+                    id: r.id,
+                    list_id: r.list_id,
+                    category_name: getCategoryById(r.list_id).name,
+                    comp_no: cleanString(r.comp_no),
+                    efile_no: cleanString(r.efile_no),
+                    hard_file_no: cleanString(r.hard_file_no),
+                    subject: cleanString(r.subject),
+                    volume_label: cleanString(r.volume_label),
+                    financial_year: cleanString(r.financial_year),
+                    date_opened: cleanString(r.date_opened),
+                    date_closed: cleanString(r.date_closed),
+                    department: cleanString(r.department),
+                    pdf_stored_name: cleanString(r.pdf_stored_name),
+                    drive_file_id: cleanString(r.drive_file_id || '')
+                }));
+
+                const ws = XLSX.utils.json_to_sheet(dataToExport);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Cleaned_DMS_Register');
+                XLSX.writeFile(wb, `SPM-NIWAS_DMS_Register_${new Date().toISOString().slice(0, 10)}.xlsx`);
+                showToast(`Exported ${dataToExport.length} cleaned records to Excel`);
+            } catch (err) {
+                showToast('Could not generate Excel export.', 'error');
+            }
+        }
+
+        // 11. EVENT LISTENERS & INITIALIZATION
+        document.getElementById('searchInput').addEventListener('input', applyFilters);
+
+        // Close top-right profile popout when clicking outside
+        document.addEventListener('click', (e) => {
+            const wrapper = document.getElementById('profileMenuWrapper');
+            if (wrapper && !wrapper.contains(e.target)) {
+                closeProfileMenu();
+            }
+            if (!e.target.closest('.smart-searchable-dropdown')) {
+                document.querySelectorAll('[id$="_menu"]').forEach(m => m.classList.add('hidden'));
+            }
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            try {
+                const savedLogo = localStorage.getItem('spmniwas_brand_logo');
+                const savedLogoName = localStorage.getItem('spmniwas_brand_logo_name') || 'Custom Logo';
+                if (savedLogo) applyBrandLogoAcrossApp(savedLogo, savedLogoName);
+            } catch (err) {}
+            initDraggableRoleSwitcher();
+            renderUserView();
+        });
+    </script>
+</body>
+</html>

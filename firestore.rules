@@ -1,0 +1,215 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== CORE PRIMITIVES ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'director@spmniwas.in';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+    function isValidArchiveRecord(data) {
+      return data.keys().hasAll([
+          'id', 'list_id', 'efile_no', 'comp_no', 'hard_file_no', 'subject',
+          'volume_label', 'financial_year', 'created_date', 'date_opened',
+          'date_closed', 'department', 'format_type', 'pdf_stored_name',
+          'drive_file_id', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'list_id', 'efile_no', 'comp_no', 'hard_file_no', 'subject',
+          'volume_label', 'financial_year', 'created_date', 'date_opened',
+          'date_closed', 'department', 'format_type', 'pdf_stored_name',
+          'drive_file_id', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is number && data.id >= 1 &&
+        data.list_id is number && data.list_id >= 1 &&
+        data.efile_no is string && data.efile_no.size() <= 120 &&
+        data.comp_no is string && data.comp_no.size() <= 80 &&
+        data.hard_file_no is string && data.hard_file_no.size() <= 120 &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 1000 &&
+        data.volume_label is string && data.volume_label.size() <= 60 &&
+        data.financial_year is string && data.financial_year.size() <= 30 &&
+        data.created_date is string && data.created_date.size() <= 30 &&
+        data.date_opened is string && data.date_opened.size() <= 30 &&
+        data.date_closed is string && data.date_closed.size() <= 30 &&
+        data.department is string && data.department.size() <= 80 &&
+        data.format_type is string && data.format_type in ['HARD_COPY', 'E_FILE', 'DIGITAL'] &&
+        data.pdf_stored_name is string && data.pdf_stored_name.size() >= 5 && data.pdf_stored_name.size() <= 200 &&
+        data.pdf_stored_name.matches('^[a-zA-Z0-9._-]+\\.pdf$') &&
+        data.drive_file_id is string && data.drive_file_id.size() <= 128 &&
+        data.drive_file_id.matches('^[a-zA-Z0-9_\\-]*$') &&
+        data.visibility is string && data.visibility in ['public', 'restricted'] &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMasterCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'visibleToUsers', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'code', 'visibleToUsers', 'createdAt', 'updatedAt']) &&
+        data.id is number && data.id >= 1 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 240 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 60 &&
+        data.visibleToUsers is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'repositoryDriveUrl', 'brandLogoDataUrl', 'brandLogoFileName',
+          'isPublicConfig', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'repositoryDriveUrl', 'brandLogoDataUrl', 'brandLogoFileName',
+          'isPublicConfig', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.repositoryDriveUrl is string && data.repositoryDriveUrl.size() >= 1 && data.repositoryDriveUrl.size() <= 500 &&
+        data.brandLogoDataUrl is string && data.brandLogoDataUrl.size() <= 300000 &&
+        data.brandLogoFileName is string && data.brandLogoFileName.size() <= 160 &&
+        data.isPublicConfig is bool &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEntry(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid is string && data.uid == targetUid && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.role is string && data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    match /archive_records/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (
+        existing().visibility == 'public' || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().visibility == 'public' || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(recordId) &&
+        isValidArchiveRecord(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(recordId) &&
+        isValidArchiveRecord(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'list_id', 'efile_no', 'comp_no', 'hard_file_no', 'subject',
+          'volume_label', 'financial_year', 'created_date', 'date_opened',
+          'date_closed', 'department', 'format_type', 'pdf_stored_name',
+          'drive_file_id', 'visibility', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(recordId) && isAdmin();
+    }
+
+    match /master_categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId) && (
+        existing().visibleToUsers == true || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().visibleToUsers == true || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(categoryId) &&
+        isValidMasterCategory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(categoryId) &&
+        isValidMasterCategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'code', 'visibleToUsers', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(categoryId) && isAdmin();
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && (
+        existing().isPublicConfig == true || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().isPublicConfig == true || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(settingId) &&
+        isValidAppSettings(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(settingId) &&
+        isValidAppSettings(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'repositoryDriveUrl', 'brandLogoDataUrl', 'brandLogoFileName',
+          'isPublicConfig', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(settingId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId || isAdmin()
+      );
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidAdminEntry(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidAdminEntry(incoming(), userId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+  }
+}
