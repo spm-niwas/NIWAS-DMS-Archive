@@ -1,15 +1,17 @@
 import React from 'react';
-import { Landmark } from 'lucide-react';
+import { AlertCircle, Landmark } from 'lucide-react';
 
 interface LoginViewProps {
   brandLogoDataUrl: string;
   isSigningIn?: boolean;
+  errorMessage?: string | null;
   onSignInGoogle: () => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   brandLogoDataUrl,
   isSigningIn = false,
+  errorMessage = null,
   onSignInGoogle,
 }) => {
   return (
@@ -63,6 +65,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </svg>
           <span>{isSigningIn ? 'Signing in...' : 'Sign in with Google'}</span>
         </button>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-left text-xs text-rose-800 flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span className="leading-relaxed break-words">{errorMessage}</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type User,
   onAuthStateChanged,
@@ -68,6 +68,69 @@ const isDesignView =
   import.meta.env.DEV &&
   (typeof window === 'undefined' || !window.location.hostname.startsWith('ais-pre-'));
 
+function formatGoogleSignInError(err: unknown): {
+  message: string;
+  severity: 'warning' | 'error';
+} {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const rawMessage = err instanceof Error ? err.message : String(err || '');
+
+  if (code === 'auth/popup-closed-by-user' || rawMessage.includes('popup-closed')) {
+    return {
+      message: 'Google sign-in popup was closed before completing sign-in.',
+      severity: 'warning',
+    };
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return {
+      message: 'Previous sign-in request was cancelled. Please try again.',
+      severity: 'warning',
+    };
+  }
+  if (code === 'auth/popup-blocked') {
+    return {
+      message:
+        'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.',
+      severity: 'error',
+    };
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return {
+      message: `Domain "${host}" is not authorized in Firebase Authentication. Add it in Firebase Console → Authentication → Settings → Authorized domains.`,
+      severity: 'error',
+    };
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      message: 'Google Sign-In is not enabled in Firebase Authentication.',
+      severity: 'error',
+    };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      message: 'Network error while contacting Google Sign-In. Please check your connection.',
+      severity: 'error',
+    };
+  }
+  if (code === 'auth/user-disabled') {
+    return {
+      message: 'This Google account has been disabled.',
+      severity: 'error',
+    };
+  }
+
+  return {
+    message: code
+      ? `Google sign-in failed (${code}): ${rawMessage}`
+      : rawMessage || 'Could not complete Google sign-in.',
+    severity: 'error',
+  };
+}
+
 export default function App() {
   const [records, setRecords] = useState<ArchiveRecord[]>(() =>
     readStoredJson<ArchiveRecord[]>(STORAGE_KEYS.RECORDS, INITIAL_RECORDS)
@@ -112,7 +175,9 @@ export default function App() {
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
+  const isSigningInFlowRef = useRef(false);
 
   const [role, setRole] = useState<RoleMode>('login');
   const [adminTab, setAdminTab] = useState<AdminTab>('addFile');
@@ -151,6 +216,10 @@ export default function App() {
   // Subscribe to Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (isSigningInFlowRef.current) {
+        setAuthReady(true);
+        return;
+      }
       if (user) {
         try {
           const status = await checkUserRoleStatus(
@@ -169,6 +238,7 @@ export default function App() {
             setAuthReady(true);
             return;
           }
+          setAuthError(null);
           setFirebaseUser(user);
           setIsRegisteredUser(true);
           setIsCloudAdmin(status.isAdmin);
@@ -195,7 +265,8 @@ export default function App() {
           setIsCloudAdmin(false);
           setIsSuperAdmin(false);
           setRole('login');
-          if (err instanceof Error) setFatalError(err);
+          const msg = err instanceof Error ? err.message : 'Unable to verify account access.';
+          setAuthError(msg);
         }
       } else {
         setFirebaseUser(null);
@@ -376,8 +447,22 @@ export default function App() {
 
   const handleSignInGoogle = async () => {
     setIsSigningIn(true);
+    setAuthError(null);
+    isSigningInFlowRef.current = true;
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      if (!cred.user.emailVerified) {
+        await signOut(auth);
+        setFirebaseUser(null);
+        setIsRegisteredUser(false);
+        setIsCloudAdmin(false);
+        setIsSuperAdmin(false);
+        setRole('login');
+        const msg = 'Your Google account email is not verified.';
+        setAuthError(msg);
+        showToast(msg, 'error');
+        return;
+      }
       const status = await checkUserRoleStatus(
         cred.user.email,
         cred.user.emailVerified
@@ -389,12 +474,12 @@ export default function App() {
         setIsCloudAdmin(false);
         setIsSuperAdmin(false);
         setRole('login');
-        showToast(
-          `Access denied: ${cred.user.email || 'this account'} is not registered. Ask an Admin or Super Admin to add your Gmail.`,
-          'error'
-        );
+        const msg = `Access denied: ${cred.user.email || 'this account'} is not registered. Ask an Admin or Super Admin to add your Gmail.`;
+        setAuthError(msg);
+        showToast(msg, 'error');
         return;
       }
+      setAuthError(null);
       setFirebaseUser(cred.user);
       setIsRegisteredUser(true);
       setIsCloudAdmin(status.isAdmin);
@@ -407,14 +492,12 @@ export default function App() {
       setRole(targetRole);
       showToast(`Signed in as ${cred.user.email || cred.user.displayName || 'User'}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in cancelled';
-      showToast(
-        msg.includes('popup-closed')
-          ? 'Google sign-in popup was closed'
-          : 'Could not complete Google sign-in',
-        'warning'
-      );
+      console.error('Google Sign-In error:', err);
+      const { message, severity } = formatGoogleSignInError(err);
+      setAuthError(message);
+      showToast(message, severity);
     } finally {
+      isSigningInFlowRef.current = false;
       setIsSigningIn(false);
     }
   };
@@ -427,6 +510,7 @@ export default function App() {
         // Ignore signOut error
       }
     }
+    setAuthError(null);
     setFirebaseUser(null);
     setIsRegisteredUser(false);
     setIsCloudAdmin(false);
@@ -745,6 +829,7 @@ export default function App() {
         <LoginView
           brandLogoDataUrl={brandLogoDataUrl}
           isSigningIn={!authReady || isSigningIn}
+          errorMessage={authError}
           onSignInGoogle={() => void handleSignInGoogle()}
         />
       ) : (

@@ -34,7 +34,9 @@ service cloud.firestore {
 
     // Hardcoded Super Admin: director@spmniwas.in
     function isSuperAdmin() {
-      return isVerifiedUser() && request.auth.token.email.lower() == 'director@spmniwas.in';
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'director@spmniwas.in';
     }
 
     // Super Admin OR any verified user whose email exists in /admins/{sanitizedEmail}
