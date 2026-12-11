@@ -8,11 +8,9 @@ import {
 import * as XLSX from 'xlsx';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { AdminView } from './components/AdminView';
-import { DocumentDrawer } from './components/DocumentDrawer';
 import { FloatingRoleSwitcher } from './components/FloatingRoleSwitcher';
 import { Header } from './components/Header';
 import { LoginView } from './components/LoginView';
-import { RecordModal } from './components/RecordModal';
 import { UserView } from './components/UserView';
 import {
   DEFAULT_DRIVE_FOLDER_URL,
@@ -197,11 +195,7 @@ export default function App() {
   // User View Search
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Drawer & Modal State
-  const [activeDrawerRecordId, setActiveDrawerRecordId] = useState<number | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalRecordId, setModalRecordId] = useState<number | null>(null);
-  const [externalAdminEditId, setExternalAdminEditId] = useState<number | null>(null);
+  // Home Navigation State
   const [homeResetKey, setHomeResetKey] = useState(0);
 
   // Toast Notifications
@@ -454,27 +448,6 @@ export default function App() {
 
   const addedRecordIds = useMemo(() => records.map((r) => r.id), [records]);
 
-  const activeDrawerRecord = useMemo(
-    () =>
-      activeDrawerRecordId !== null
-        ? records.find((r) => Number(r.id) === Number(activeDrawerRecordId)) || null
-        : null,
-    [records, activeDrawerRecordId]
-  );
-
-  const modalRecord = useMemo(
-    () =>
-      modalRecordId !== null
-        ? records.find((r) => Number(r.id) === Number(modalRecordId)) || null
-        : null,
-    [records, modalRecordId]
-  );
-
-  const nextId = useMemo(
-    () => (records.length ? Math.max(...records.map((r) => Number(r.id))) + 1 : 1),
-    [records]
-  );
-
   const handleSignInGoogle = async () => {
     setIsSigningIn(true);
     setAuthError(null);
@@ -555,10 +528,6 @@ export default function App() {
   };
 
   const handleNavigateHome = () => {
-    setActiveDrawerRecordId(null);
-    setModalOpen(false);
-    setModalRecordId(null);
-    setExternalAdminEditId(null);
     setSearchQuery('');
     setHomeResetKey((k) => k + 1);
     if (effectiveRole === 'superadmin') {
@@ -598,38 +567,6 @@ export default function App() {
       } catch (err) {
         if (err instanceof Error) setFatalError(err);
       }
-    }
-  };
-
-  const handleSaveDriveFileId = async (recordId: number, driveFileId: string) => {
-    const existing = records.find((r) => Number(r.id) === Number(recordId));
-    if (!existing) return;
-    const updated = { ...existing, drive_file_id: driveFileId };
-    setRecords((prev) =>
-      prev.map((r) => (Number(r.id) === Number(recordId) ? updated : r))
-    );
-    showToast(
-      driveFileId
-        ? 'Linked Google Drive File ID for live preview'
-        : 'Cleared Drive File ID'
-    );
-
-    if (firebaseUser && effectiveIsCloudAdmin) {
-      try {
-        await saveArchiveRecordToCloud(updated, firebaseUser.uid);
-      } catch (err) {
-        if (err instanceof Error) setFatalError(err);
-      }
-    }
-  };
-
-  const handleEditFromDrawer = (recordId: number) => {
-    setActiveDrawerRecordId(null);
-    if (effectiveRole === 'admin') {
-      setExternalAdminEditId(recordId);
-    } else {
-      setModalRecordId(recordId);
-      setModalOpen(true);
     }
   };
 
@@ -737,7 +674,7 @@ export default function App() {
     } catch {
       // Ignore storage quota restrictions
     }
-    showToast('Updated institutional logo across title bar, favicon, and cover sheets');
+    showToast('Updated institutional logo across title bar, favicon, and login screen');
 
     if (firebaseUser && effectiveIsCloudAdmin) {
       try {
@@ -867,9 +804,11 @@ export default function App() {
                 records={records}
                 masterCategories={masterCategories}
                 searchQuery={searchQuery}
+                repositoryDriveUrl={repositoryDriveUrl}
+                homeResetKey={homeResetKey}
                 onSearchChange={setSearchQuery}
                 onClearFilters={handleClearFilters}
-                onOpenDrawer={(id) => setActiveDrawerRecordId(id)}
+                onToast={showToast}
               />
             ) : (
               <AdminView
@@ -891,9 +830,7 @@ export default function App() {
                 isLoadingAdmins={isLoadingAdmins}
                 usersList={usersList}
                 isLoadingUsers={isLoadingUsers}
-                externalEditRecordId={externalAdminEditId}
                 homeResetKey={homeResetKey}
-                onClearExternalEdit={() => setExternalAdminEditId(null)}
                 onAdminTabChange={setAdminTab}
                 onSaveRecord={(payload, isEdit) => void handleSaveRecord(payload, isEdit)}
                 onDeleteRecord={(id) => void handleDeleteRecord(id)}
@@ -911,33 +848,6 @@ export default function App() {
               />
             )}
           </main>
-
-          <DocumentDrawer
-            record={activeDrawerRecord}
-            masterCategories={masterCategories}
-            repositoryDriveUrl={repositoryDriveUrl}
-            brandLogoDataUrl={brandLogoDataUrl}
-            onClose={() => setActiveDrawerRecordId(null)}
-            onEditMetadata={handleEditFromDrawer}
-            onSaveDriveFileId={(id, driveId) => void handleSaveDriveFileId(id, driveId)}
-            onToast={showToast}
-          />
-
-          <RecordModal
-            isOpen={modalOpen}
-            record={modalRecord}
-            nextId={nextId}
-            masterCategories={masterCategories}
-            onClose={() => {
-              setModalOpen(false);
-              setModalRecordId(null);
-            }}
-            onSave={(payload, isEdit) => {
-              void handleSaveRecord(payload, isEdit);
-              setModalOpen(false);
-              setModalRecordId(null);
-            }}
-          />
         </>
       )}
 

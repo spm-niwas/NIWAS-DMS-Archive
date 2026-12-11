@@ -30,12 +30,13 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import {
-  buildDummyPdfBlobUrl,
-  cleanString,
-  getCategoryById,
-} from '../data/initialData';
+import { cleanString, getCategoryById } from '../data/initialData';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
+import {
+  extractDriveFileId,
+  isDirectPdfUrl,
+  resolveDriveFileIdByName,
+} from '../services/driveResolver';
 import type {
   AdminTab,
   AdminUserEntry,
@@ -63,9 +64,7 @@ interface AdminViewProps {
   isLoadingAdmins: boolean;
   usersList: AppUserEntry[];
   isLoadingUsers: boolean;
-  externalEditRecordId: number | null;
   homeResetKey?: number;
-  onClearExternalEdit: () => void;
   onAdminTabChange: (tab: AdminTab) => void;
   onSaveRecord: (payload: ArchiveRecord, isEdit: boolean) => void;
   onDeleteRecord: (id: number) => void;
@@ -217,9 +216,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   isLoadingAdmins,
   usersList,
   isLoadingUsers,
-  externalEditRecordId,
   homeResetKey = 0,
-  onClearExternalEdit,
   onAdminTabChange,
   onSaveRecord,
   onDeleteRecord,
@@ -244,7 +241,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   // Inline PDF Viewer state
   const [viewerRecordId, setViewerRecordId] = useState<number | null>(null);
   const [profileExpanded, setProfileExpanded] = useState(false);
-  const [viewerBlobUrl, setViewerBlobUrl] = useState('');
+  const [resolvedViewerDriveId, setResolvedViewerDriveId] = useState('');
+  const [isResolvingViewerPdf, setIsResolvingViewerPdf] = useState(false);
 
   // Inline Add/Edit Form state
   const today = new Date().toISOString().slice(0, 10);
@@ -339,14 +337,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setManageMode('form');
   };
 
-  useEffect(() => {
-    if (externalEditRecordId !== null) {
-      onAdminTabChange('addFile');
-      openInlineForm(externalEditRecordId);
-      onClearExternalEdit();
-    }
-  }, [externalEditRecordId]);
-
   const viewerRecord = useMemo(
     () =>
       viewerRecordId !== null
@@ -356,16 +346,45 @@ export const AdminView: React.FC<AdminViewProps> = ({
   );
 
   useEffect(() => {
-    if (manageMode !== 'viewer' || !viewerRecord || cleanString(viewerRecord.drive_file_id)) {
-      setViewerBlobUrl('');
+    if (manageMode !== 'viewer' || !viewerRecord) {
+      setResolvedViewerDriveId('');
+      setIsResolvingViewerPdf(false);
       return;
     }
-    const url = buildDummyPdfBlobUrl(viewerRecord, masterCategories);
-    setViewerBlobUrl(url);
+
+    const explicitId =
+      extractDriveFileId(viewerRecord.drive_file_id) ||
+      extractDriveFileId(viewerRecord.pdf_stored_name);
+
+    if (explicitId) {
+      setResolvedViewerDriveId(explicitId);
+      setIsResolvingViewerPdf(false);
+      return;
+    }
+
+    if (isDirectPdfUrl(viewerRecord.pdf_stored_name)) {
+      setResolvedViewerDriveId('');
+      setIsResolvingViewerPdf(false);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvedViewerDriveId('');
+    setIsResolvingViewerPdf(true);
+    void resolveDriveFileIdByName(
+      repositoryDriveUrl,
+      cleanString(viewerRecord.pdf_stored_name)
+    ).then((foundId) => {
+      if (!cancelled) {
+        setResolvedViewerDriveId(foundId);
+        setIsResolvingViewerPdf(false);
+      }
+    });
+
     return () => {
-      URL.revokeObjectURL(url);
+      cancelled = true;
     };
-  }, [manageMode, viewerRecord, masterCategories]);
+  }, [manageMode, viewerRecord, repositoryDriveUrl]);
 
   const nextId = useMemo(
     () => (records.length ? Math.max(...records.map((r) => Number(r.id))) + 1 : 1),
@@ -480,6 +499,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
     setFormError('');
 
+    const normalizedDriveId =
+      extractDriveFileId(formDriveId) || cleanString(formDriveId);
+
     const payload: ArchiveRecord = {
       id: editId !== null ? editId : nextId,
       list_id: Number(formListId || 1),
@@ -495,7 +517,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       date_opened: cleanString(formOpened),
       date_closed: cleanString(formClosed),
       pdf_stored_name: pdfName,
-      drive_file_id: cleanString(formDriveId),
+      drive_file_id: normalizedDriveId,
     };
 
     onSaveRecord(payload, editId !== null);
@@ -513,25 +535,35 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (!viewerRecord) return;
     const filename =
       cleanString(viewerRecord.pdf_stored_name) || `archive_record_${viewerRecord.id}.pdf`;
-    const driveId = cleanString(viewerRecord.drive_file_id);
-    if (driveId) {
-      window.open(
-        `https://drive.google.com/uc?export=download&id=${driveId}`,
-        '_blank',
-        'noopener,noreferrer'
-      );
+    const activeDriveId =
+      resolvedViewerDriveId ||
+      extractDriveFileId(viewerRecord.drive_file_id) ||
+      extractDriveFileId(viewerRecord.pdf_stored_name);
+    if (activeDriveId) {
+      const a = document.createElement('a');
+      a.href = `https://drive.google.com/uc?export=download&id=${activeDriveId}`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
       onToast(`Downloading "${filename}"`);
       return;
     }
-    const url = buildDummyPdfBlobUrl(viewerRecord, masterCategories);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onToast(`Downloaded "${filename}"`);
+    if (isDirectPdfUrl(viewerRecord.pdf_stored_name)) {
+      const a = document.createElement('a');
+      a.href = cleanString(viewerRecord.pdf_stored_name);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      onToast(`Downloading "${filename}"`);
+      return;
+    }
+    onToast('Actual PDF file is not linked to Google Drive yet.', 'warning');
   };
 
   const handleExcelFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -581,23 +613,39 @@ export const AdminView: React.FC<AdminViewProps> = ({
           return;
         }
 
-        const parsedRecords: ArchiveRecord[] = rawRows.map((row, index) => ({
-          id: Number(row.id || index + 1),
-          list_id: Number(row.list_id || 1),
-          efile_no: cleanString(row.efile_no),
-          comp_no: cleanString(row.comp_no),
-          hard_file_no: cleanString(row.hard_file_no),
-          subject: cleanString(row.subject),
-          volume_label: cleanString(row.volume_label),
-          financial_year: cleanString(row.financial_year),
-          created_date: cleanString(row.created_date || today),
-          date_opened: cleanString(row.date_opened),
-          date_closed: cleanString(row.date_closed),
-          department: cleanString(row.department || 'SPM-NIWAS'),
-          format_type: cleanString(row.format_type || 'HARD_COPY'),
-          pdf_stored_name: cleanString(row.pdf_stored_name || row.filename || ''),
-          drive_file_id: cleanString(row.drive_file_id || ''),
-        }));
+        const parsedRecords: ArchiveRecord[] = rawRows.map((row, index) => {
+          const pdfVal = cleanString(row.pdf_stored_name || row.filename || '');
+          const rawDriveVal = cleanString(
+            row.drive_file_id ||
+              row.drive_id ||
+              row.drive_url ||
+              row.drive_link ||
+              row.pdf_url ||
+              row.file_url ||
+              row.link ||
+              row.url ||
+              ''
+          );
+          const extractedDriveId =
+            extractDriveFileId(rawDriveVal) || extractDriveFileId(pdfVal);
+          return {
+            id: Number(row.id || index + 1),
+            list_id: Number(row.list_id || 1),
+            efile_no: cleanString(row.efile_no),
+            comp_no: cleanString(row.comp_no),
+            hard_file_no: cleanString(row.hard_file_no),
+            subject: cleanString(row.subject),
+            volume_label: cleanString(row.volume_label),
+            financial_year: cleanString(row.financial_year),
+            created_date: cleanString(row.created_date || today),
+            date_opened: cleanString(row.date_opened),
+            date_closed: cleanString(row.date_closed),
+            department: cleanString(row.department || 'SPM-NIWAS'),
+            format_type: cleanString(row.format_type || 'HARD_COPY'),
+            pdf_stored_name: pdfVal,
+            drive_file_id: extractedDriveId,
+          };
+        });
 
         onImportExcelDataset(parsedRecords, nextCategories, file.name);
         setPage(1);
@@ -1090,7 +1138,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
             )}
 
             {/* INLINE PDF VIEWER PANE */}
-            {manageMode === 'viewer' && viewerRecord && (
+            {manageMode === 'viewer' && viewerRecord && (() => {
+              const activeDriveId =
+                resolvedViewerDriveId ||
+                extractDriveFileId(viewerRecord.drive_file_id) ||
+                extractDriveFileId(viewerRecord.pdf_stored_name);
+              const directPdfUrl = isDirectPdfUrl(viewerRecord.pdf_stored_name)
+                ? cleanString(viewerRecord.pdf_stored_name)
+                : '';
+              const actualPdfSrc = activeDriveId
+                ? `https://drive.google.com/file/d/${activeDriveId}/preview`
+                : directPdfUrl;
+
+              return (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0 flex-1">
@@ -1116,9 +1176,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadViewerPdf}
-                      title="Download PDF"
+                      disabled={!actualPdfSrc}
+                      title={actualPdfSrc ? 'Download PDF' : 'Actual PDF not linked yet'}
                       aria-label="Download PDF"
-                      className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer"
+                      className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none text-slate-700 flex items-center justify-center transition cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                     </button>
@@ -1195,25 +1256,68 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       </span>
                     </span>
                     <span className="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px]">
-                      {cleanString(viewerRecord.drive_file_id)
-                        ? 'Live Google Drive PDF Embed'
-                        : 'Embedded Scanned PDF (Sample Dossier)'}
+                      {activeDriveId
+                        ? 'Live Google Drive PDF'
+                        : directPdfUrl
+                          ? 'Actual PDF Document'
+                          : isResolvingViewerPdf
+                            ? 'Locating PDF in Drive...'
+                            : 'Drive File ID Required'}
                     </span>
                   </div>
-                  <iframe
-                    src={
-                      cleanString(viewerRecord.drive_file_id)
-                        ? `https://drive.google.com/file/d/${cleanString(
-                            viewerRecord.drive_file_id
-                          )}/preview`
-                        : viewerBlobUrl || 'about:blank'
-                    }
-                    title="Inline Scanned PDF Document Viewer"
-                    className="w-full h-[640px] rounded-lg border border-slate-600 bg-white shadow-lg"
-                  />
+                  {actualPdfSrc ? (
+                    <iframe
+                      src={actualPdfSrc}
+                      title="Actual Scanned PDF Document Viewer"
+                      className="w-full h-[640px] rounded-lg border border-slate-600 bg-white shadow-lg"
+                    />
+                  ) : (
+                    <div className="w-full h-[420px] rounded-lg border border-slate-600 bg-slate-800/90 text-slate-100 flex flex-col items-center justify-center p-6 text-center">
+                      <FileText className="w-10 h-10 text-slate-400 mb-3" />
+                      <h5 className="text-sm font-semibold text-white">
+                        {isResolvingViewerPdf
+                          ? 'Searching Google Drive repository for this PDF...'
+                          : 'Actual scanned PDF is not linked for inline preview yet'}
+                      </h5>
+                      <p className="text-xs text-slate-300 mt-1.5 max-w-md leading-relaxed">
+                        Stored file:{' '}
+                        <code className="font-mono text-amber-300">
+                          {cleanString(viewerRecord.pdf_stored_name) || 'Not specified'}
+                        </code>
+                        .{' '}
+                        {!isResolvingViewerPdf &&
+                          'Click Edit above to paste the Google Drive File ID or share link for this PDF.'}
+                      </p>
+                      {!isResolvingViewerPdf && (
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => openInlineForm(viewerRecord.id)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-navy-900 hover:bg-navy-800 border border-slate-500 text-white transition cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Link Drive File ID</span>
+                          </button>
+                          {repositoryDriveUrl && (
+                            <a
+                              href={repositoryDriveUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                            >
+                              <HardDrive className="w-3.5 h-3.5" />
+                              <span>Open Drive Folder</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* INLINE ADD / EDIT FORM */}
             {manageMode === 'form' && (
@@ -1427,15 +1531,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Drive File ID
+                      Google Drive File ID or Share Link
                     </label>
                     <input
                       type="text"
-                      pattern="^[a-zA-Z0-9_-]*$"
-                      title="Google Drive IDs contain only letters, numbers, hyphens, and underscores"
                       value={formDriveId}
                       onChange={(e) => setFormDriveId(e.target.value)}
-                      placeholder="Google Drive File ID"
+                      onBlur={() => {
+                        const extracted = extractDriveFileId(formDriveId);
+                        if (extracted) setFormDriveId(extracted);
+                      }}
+                      placeholder="Paste Drive File ID or https://drive.google.com/file/d/..."
                       className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
                     />
                   </div>
@@ -1580,7 +1686,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 Upload an institutional emblem (<code className="font-mono">.jpg</code>,{' '}
                 <code className="font-mono">.svg</code>,{' '}
                 <code className="font-mono">.png</code>) to update the title bar, browser
-                favicon, official document cover sheets, and login screen branding.
+                favicon, and login screen branding.
               </p>
             </div>
 
@@ -1606,7 +1712,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     </h4>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       {brandLogoDataUrl
-                        ? `Active brand asset: ${brandLogoFileName || 'Custom Logo'} — applied to Title Bar, Favicon & Cover Sheets.`
+                        ? `Active brand asset: ${brandLogoFileName || 'Custom Logo'} — applied to Title Bar, Favicon & Login Page.`
                         : 'Default emblem active. Accepted formats: JPG, SVG, PNG.'}
                     </p>
                   </div>
@@ -1650,7 +1756,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </div>
                 <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
                   <LogIn className="w-3.5 h-3.5 text-navy-700" />
-                  <span>Login Page &amp; Cover Sheets</span>
+                  <span>Login Page</span>
                 </div>
               </div>
             </div>

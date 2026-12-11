@@ -14,6 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { cleanString } from '../data/initialData';
+import { extractDriveFileId } from './driveResolver';
 import {
   OperationType,
   SUPER_ADMIN_EMAIL,
@@ -54,7 +55,8 @@ function sanitizePdfName(val: unknown, fallbackId: number): string {
 }
 
 function sanitizeDriveId(val: unknown): string {
-  return clampString(val, 128).replace(/[^a-zA-Z0-9_-]/g, '');
+  const extracted = extractDriveFileId(val) || cleanString(val);
+  return extracted.slice(0, 128).replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
 function sanitizeSubject(val: unknown, fallbackId: number): string {

@@ -1,25 +1,50 @@
-import React, { useMemo } from 'react';
-import { FileText, FolderOpen, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  HardDrive,
+  Info,
+  Search,
+  X,
+} from 'lucide-react';
 import { cleanString, getCategoryById } from '../data/initialData';
+import {
+  extractDriveFileId,
+  isDirectPdfUrl,
+  resolveDriveFileIdByName,
+} from '../services/driveResolver';
 import type { ArchiveRecord, MasterCategory } from '../types/archive';
 
 interface UserViewProps {
   records: ArchiveRecord[];
   masterCategories: MasterCategory[];
   searchQuery: string;
+  repositoryDriveUrl: string;
+  homeResetKey?: number;
   onSearchChange: (q: string) => void;
   onClearFilters: () => void;
-  onOpenDrawer: (recordId: number) => void;
+  onToast: (message: string, type?: 'success' | 'warning' | 'error') => void;
 }
 
 export const UserView: React.FC<UserViewProps> = ({
   records,
   masterCategories,
   searchQuery,
+  repositoryDriveUrl,
+  homeResetKey = 0,
   onSearchChange,
   onClearFilters,
-  onOpenDrawer,
+  onToast,
 }) => {
+  const [selectedRecordId, setSelectedRecordId] = useState<number | null>(null);
+  const [profileExpanded, setProfileExpanded] = useState(false);
+  const [resolvedDriveId, setResolvedDriveId] = useState('');
+  const [isResolvingPdf, setIsResolvingPdf] = useState(false);
+
   const visibleRecords = useMemo(() => {
     const visibleIds = new Set(
       masterCategories.filter((c) => c.visibleToUsers).map((c) => Number(c.id))
@@ -69,6 +94,112 @@ export const UserView: React.FC<UserViewProps> = ({
     });
   }, [visibleRecords, tokens, masterCategories]);
 
+  const selectedRecord = useMemo(
+    () =>
+      selectedRecordId !== null
+        ? visibleRecords.find((r) => Number(r.id) === Number(selectedRecordId)) || null
+        : null,
+    [visibleRecords, selectedRecordId]
+  );
+
+  // Clear selection when returning home or clearing search
+  useEffect(() => {
+    if (homeResetKey > 0) {
+      setSelectedRecordId(null);
+      setProfileExpanded(false);
+    }
+  }, [homeResetKey]);
+
+  useEffect(() => {
+    if (tokens.length === 0) {
+      setSelectedRecordId(null);
+      setProfileExpanded(false);
+    }
+  }, [tokens.length]);
+
+  useEffect(() => {
+    setProfileExpanded(false);
+  }, [selectedRecordId]);
+
+  useEffect(() => {
+    if (!selectedRecord) {
+      setResolvedDriveId('');
+      setIsResolvingPdf(false);
+      return;
+    }
+
+    const explicitId =
+      extractDriveFileId(selectedRecord.drive_file_id) ||
+      extractDriveFileId(selectedRecord.pdf_stored_name);
+
+    if (explicitId) {
+      setResolvedDriveId(explicitId);
+      setIsResolvingPdf(false);
+      return;
+    }
+
+    if (isDirectPdfUrl(selectedRecord.pdf_stored_name)) {
+      setResolvedDriveId('');
+      setIsResolvingPdf(false);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvedDriveId('');
+    setIsResolvingPdf(true);
+    void resolveDriveFileIdByName(
+      repositoryDriveUrl,
+      cleanString(selectedRecord.pdf_stored_name)
+    ).then((foundId) => {
+      if (!cancelled) {
+        setResolvedDriveId(foundId);
+        setIsResolvingPdf(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRecord, repositoryDriveUrl]);
+
+  const handleSelectRecord = (recordId: number) => {
+    setSelectedRecordId(recordId);
+    setProfileExpanded(false);
+  };
+
+  const handleDownloadPdf = (rec: ArchiveRecord) => {
+    const filename = cleanString(rec.pdf_stored_name) || `archive_record_${rec.id}.pdf`;
+    const activeDriveId =
+      resolvedDriveId ||
+      extractDriveFileId(rec.drive_file_id) ||
+      extractDriveFileId(rec.pdf_stored_name);
+    if (activeDriveId) {
+      const a = document.createElement('a');
+      a.href = `https://drive.google.com/uc?export=download&id=${activeDriveId}`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      onToast(`Downloading "${filename}"`);
+      return;
+    }
+    if (isDirectPdfUrl(rec.pdf_stored_name)) {
+      const a = document.createElement('a');
+      a.href = cleanString(rec.pdf_stored_name);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      onToast(`Downloading "${filename}"`);
+      return;
+    }
+    onToast('Actual PDF file is not linked to Google Drive yet.', 'warning');
+  };
+
   if (tokens.length === 0) {
     return (
       <section className="min-h-[calc(100vh-144px)] w-full flex items-center justify-center px-4">
@@ -95,6 +226,192 @@ export const UserView: React.FC<UserViewProps> = ({
               </button>
             )}
           </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (selectedRecord) {
+    const cat = getCategoryById(masterCategories, selectedRecord.list_id);
+    const isClosed = cleanString(selectedRecord.date_closed) !== '';
+    const activeDriveId =
+      resolvedDriveId ||
+      extractDriveFileId(selectedRecord.drive_file_id) ||
+      extractDriveFileId(selectedRecord.pdf_stored_name);
+    const directPdfUrl = isDirectPdfUrl(selectedRecord.pdf_stored_name)
+      ? cleanString(selectedRecord.pdf_stored_name)
+      : '';
+    const actualPdfSrc = activeDriveId
+      ? `https://drive.google.com/file/d/${activeDriveId}/preview`
+      : directPdfUrl;
+
+    return (
+      <section className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs flex flex-col">
+        {/* Light File Header Bar */}
+        <div className="px-4 sm:px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500">
+              <span className="tabular-nums font-semibold text-navy-900">
+                Record #{selectedRecord.id}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{cat.name}</span>
+            </div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug mt-0.5">
+              {cleanString(selectedRecord.subject)}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+            <button
+              type="button"
+              onClick={() => setProfileExpanded((prev) => !prev)}
+              aria-expanded={profileExpanded}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
+            >
+              <Info className="w-3.5 h-3.5 text-navy-700" />
+              <span>Profile</span>
+              <ChevronDown
+                className={`w-3 h-3 text-slate-500 transition-transform ${
+                  profileExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownloadPdf(selectedRecord)}
+              disabled={!actualPdfSrc}
+              title={actualPdfSrc ? 'Download PDF' : 'Actual PDF not linked yet'}
+              aria-label="Download PDF"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none text-slate-700 text-xs font-semibold transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedRecordId(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold transition cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Profile View below File Header */}
+        {profileExpanded && (
+          <div className="px-4 sm:px-6 py-4 bg-slate-50/70 border-b border-slate-200 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                <span className="text-[10px] font-bold text-slate-500 block">
+                  Archive ID &amp; Status
+                </span>
+                <span className="font-semibold text-slate-800 tabular-nums">
+                  #{selectedRecord.id} ·{' '}
+                  {isClosed
+                    ? `Closed (${cleanString(selectedRecord.date_closed)})`
+                    : 'Open / Active'}
+                </span>
+              </div>
+              <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                <span className="text-[10px] font-bold text-slate-500 block">
+                  Computer / E-File / Hard File No.
+                </span>
+                <span className="font-mono font-semibold text-slate-800">
+                  {[
+                    cleanString(selectedRecord.comp_no),
+                    cleanString(selectedRecord.efile_no),
+                    cleanString(selectedRecord.hard_file_no),
+                  ]
+                    .filter(Boolean)
+                    .join(' / ') || 'Unnumbered'}
+                </span>
+              </div>
+              <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                <span className="text-[10px] font-bold text-slate-500 block">
+                  Category &amp; Volume
+                </span>
+                <span className="font-semibold text-slate-800">
+                  {cat.name}
+                  {cleanString(selectedRecord.volume_label)
+                    ? ` · ${cleanString(selectedRecord.volume_label)}`
+                    : ''}
+                </span>
+              </div>
+              <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                <span className="text-[10px] font-bold text-slate-500 block">
+                  FY, Dates &amp; Department
+                </span>
+                <span className="font-semibold text-slate-800 tabular-nums">
+                  {cleanString(selectedRecord.financial_year) || '—'} ·{' '}
+                  {cleanString(selectedRecord.department) || 'SPM-NIWAS'}
+                  {cleanString(selectedRecord.date_opened)
+                    ? ` · Opened ${cleanString(selectedRecord.date_opened)}`
+                    : ''}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Single-Pane Actual File Viewer */}
+        <div className="bg-slate-700 p-3 sm:p-4">
+          <div className="flex items-center justify-between text-[11px] text-slate-200 mb-2 px-1">
+            <span className="flex items-center gap-1.5 font-medium">
+              <FileText className="w-3.5 h-3.5 text-rose-400" />
+              <span className="font-mono">
+                {cleanString(selectedRecord.pdf_stored_name) || 'document.pdf'}
+              </span>
+            </span>
+            <span className="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px]">
+              {activeDriveId
+                ? 'Live Google Drive PDF'
+                : directPdfUrl
+                  ? 'Actual PDF Document'
+                  : isResolvingPdf
+                    ? 'Locating PDF in Drive...'
+                    : 'Drive File ID Required'}
+            </span>
+          </div>
+
+          {actualPdfSrc ? (
+            <iframe
+              src={actualPdfSrc}
+              title="Actual Scanned PDF Document Viewer"
+              className="w-full h-[680px] rounded-lg border border-slate-600 bg-white shadow-lg"
+            />
+          ) : (
+            <div className="w-full h-[420px] rounded-lg border border-slate-600 bg-slate-800/90 text-slate-100 flex flex-col items-center justify-center p-6 text-center">
+              <FileText className="w-10 h-10 text-slate-400 mb-3" />
+              <h3 className="text-sm font-semibold text-white">
+                {isResolvingPdf
+                  ? 'Searching Google Drive repository for this PDF...'
+                  : 'Actual scanned PDF is not linked for inline preview yet'}
+              </h3>
+              <p className="text-xs text-slate-300 mt-1.5 max-w-md leading-relaxed">
+                Stored file:{' '}
+                <code className="font-mono text-amber-300">
+                  {cleanString(selectedRecord.pdf_stored_name) || 'Not specified'}
+                </code>
+                .{' '}
+                {!isResolvingPdf &&
+                  'Ask an Administrator to link the Google Drive File ID, or search for this filename inside the DMS Drive folder.'}
+              </p>
+              {!isResolvingPdf && repositoryDriveUrl && (
+                <a
+                  href={repositoryDriveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                >
+                  <HardDrive className="w-3.5 h-3.5" />
+                  <span>Open DMS Folder in Google Drive</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </section>
     );
@@ -155,7 +472,7 @@ export const UserView: React.FC<UserViewProps> = ({
                   return (
                     <tr
                       key={rec.id}
-                      onClick={() => onOpenDrawer(rec.id)}
+                      onClick={() => handleSelectRecord(rec.id)}
                       className="cursor-pointer hover:bg-blue-50/50 transition"
                     >
                       <td className="py-3.5 px-4 font-mono text-xs text-slate-500 align-top tabular-nums">
@@ -229,7 +546,7 @@ export const UserView: React.FC<UserViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onOpenDrawer(rec.id);
+                            handleSelectRecord(rec.id);
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-navy-900 text-navy-900 hover:text-white border border-slate-300 hover:border-navy-900 transition cursor-pointer whitespace-nowrap shrink-0"
                         >
