@@ -34,6 +34,7 @@ import { cleanString, getCategoryById } from '../data/initialData';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
 import {
   extractDriveFileId,
+  fetchDrivePdfBlobUrl,
   isDirectPdfUrl,
   resolveDriveFileIdByName,
 } from '../services/driveResolver';
@@ -53,6 +54,8 @@ interface AdminViewProps {
   addedRecordIds: number[];
   adminTab: AdminTab;
   repositoryDriveUrl: string;
+  driveAccessToken: string | null;
+  isSyncingDrive: boolean;
   brandLogoDataUrl: string;
   brandLogoFileName: string;
   datasetSourceLabel: string;
@@ -69,6 +72,9 @@ interface AdminViewProps {
   onSaveRecord: (payload: ArchiveRecord, isEdit: boolean) => void;
   onDeleteRecord: (id: number) => void;
   onSaveDriveUrl: (url: string) => void;
+  onSyncDriveFiles: () => void;
+  onConnectGoogleDrive: () => void;
+  onClearDriveToken: () => void;
   onImportExcelDataset: (
     nextRecords: ArchiveRecord[],
     nextCategories: MasterCategory[] | null,
@@ -205,6 +211,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   addedRecordIds,
   adminTab,
   repositoryDriveUrl,
+  driveAccessToken,
+  isSyncingDrive,
   brandLogoDataUrl,
   brandLogoFileName,
   datasetSourceLabel,
@@ -221,6 +229,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSaveRecord,
   onDeleteRecord,
   onSaveDriveUrl,
+  onSyncDriveFiles,
+  onConnectGoogleDrive,
+  onClearDriveToken,
   onImportExcelDataset,
   onAddAdmin,
   onRemoveAdmin,
@@ -242,6 +253,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [viewerRecordId, setViewerRecordId] = useState<number | null>(null);
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [resolvedViewerDriveId, setResolvedViewerDriveId] = useState('');
+  const [viewerDriveBlobUrl, setViewerDriveBlobUrl] = useState('');
   const [isResolvingViewerPdf, setIsResolvingViewerPdf] = useState(false);
 
   // Inline Add/Edit Form state
@@ -373,7 +385,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setIsResolvingViewerPdf(true);
     void resolveDriveFileIdByName(
       repositoryDriveUrl,
-      cleanString(viewerRecord.pdf_stored_name)
+      cleanString(viewerRecord.pdf_stored_name),
+      driveAccessToken,
+      onClearDriveToken
     ).then((foundId) => {
       if (!cancelled) {
         setResolvedViewerDriveId(foundId);
@@ -384,7 +398,47 @@ export const AdminView: React.FC<AdminViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [manageMode, viewerRecord, repositoryDriveUrl]);
+  }, [manageMode, viewerRecord, repositoryDriveUrl, driveAccessToken, onClearDriveToken]);
+
+  const activeViewerDriveId = useMemo(() => {
+    if (!viewerRecord) return '';
+    return (
+      resolvedViewerDriveId ||
+      extractDriveFileId(viewerRecord.drive_file_id) ||
+      extractDriveFileId(viewerRecord.pdf_stored_name)
+    );
+  }, [viewerRecord, resolvedViewerDriveId]);
+
+  useEffect(() => {
+    if (manageMode !== 'viewer' || !activeViewerDriveId || !driveAccessToken) {
+      setViewerDriveBlobUrl('');
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl = '';
+    void fetchDrivePdfBlobUrl(
+      activeViewerDriveId,
+      driveAccessToken,
+      onClearDriveToken
+    ).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      if (url) {
+        createdUrl = url;
+        setViewerDriveBlobUrl(url);
+      } else {
+        setViewerDriveBlobUrl('');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [manageMode, activeViewerDriveId, driveAccessToken, onClearDriveToken]);
 
   const nextId = useMemo(
     () => (records.length ? Math.max(...records.map((r) => Number(r.id))) + 1 : 1),
@@ -535,6 +589,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (!viewerRecord) return;
     const filename =
       cleanString(viewerRecord.pdf_stored_name) || `archive_record_${viewerRecord.id}.pdf`;
+    if (viewerDriveBlobUrl) {
+      const a = document.createElement('a');
+      a.href = viewerDriveBlobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      onToast(`Downloaded "${filename}"`);
+      return;
+    }
     const activeDriveId =
       resolvedViewerDriveId ||
       extractDriveFileId(viewerRecord.drive_file_id) ||
@@ -1139,16 +1203,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
             {/* INLINE PDF VIEWER PANE */}
             {manageMode === 'viewer' && viewerRecord && (() => {
-              const activeDriveId =
-                resolvedViewerDriveId ||
-                extractDriveFileId(viewerRecord.drive_file_id) ||
-                extractDriveFileId(viewerRecord.pdf_stored_name);
+              const activeDriveId = activeViewerDriveId;
               const directPdfUrl = isDirectPdfUrl(viewerRecord.pdf_stored_name)
                 ? cleanString(viewerRecord.pdf_stored_name)
                 : '';
-              const actualPdfSrc = activeDriveId
-                ? `https://drive.google.com/file/d/${activeDriveId}/preview`
-                : directPdfUrl;
+              const actualPdfSrc =
+                viewerDriveBlobUrl ||
+                (activeDriveId
+                  ? `https://drive.google.com/file/d/${activeDriveId}/preview`
+                  : directPdfUrl);
 
               return (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -1285,11 +1348,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           {cleanString(viewerRecord.pdf_stored_name) || 'Not specified'}
                         </code>
                         .{' '}
-                        {!isResolvingViewerPdf &&
-                          'Click Edit above to paste the Google Drive File ID or share link for this PDF.'}
+                        {!isResolvingViewerPdf && !driveAccessToken
+                          ? 'Connect Google Drive to locate and display this PDF from your repository folder.'
+                          : !isResolvingViewerPdf
+                            ? 'This filename was not found in the Drive folder yet. You can edit the record to paste its Google Drive link or File ID.'
+                            : ''}
                       </p>
                       {!isResolvingViewerPdf && (
                         <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                          {!driveAccessToken && (
+                            <button
+                              type="button"
+                              onClick={onConnectGoogleDrive}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition cursor-pointer"
+                            >
+                              <HardDrive className="w-3.5 h-3.5" />
+                              <span>Connect Google Drive</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openInlineForm(viewerRecord.id)}
@@ -1614,6 +1690,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 >
                   Save URL
                 </button>
+                <button
+                  type="button"
+                  disabled={isSyncingDrive}
+                  onClick={onSyncDriveFiles}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold shrink-0 transition cursor-pointer"
+                >
+                  <HardDrive className="w-3.5 h-3.5" />
+                  <span>
+                    {isSyncingDrive
+                      ? 'Syncing PDFs...'
+                      : driveAccessToken
+                        ? 'Sync PDFs from Drive'
+                        : 'Connect & Sync Drive'}
+                  </span>
+                </button>
                 <a
                   href={repositoryDriveUrl}
                   target="_blank"
@@ -1624,6 +1715,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </form>
+              <div className="text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span>
+                  Linked PDFs:{' '}
+                  <strong className="text-slate-900 tabular-nums">
+                    {records.filter((r) => Boolean(cleanString(r.drive_file_id))).length}
+                  </strong>{' '}
+                  of{' '}
+                  <strong className="text-slate-900 tabular-nums">{records.length}</strong>{' '}
+                  records
+                </span>
+                <span>
+                  {driveAccessToken
+                    ? 'Google Drive connected — click "Sync PDFs from Drive" to match stored PDF filenames.'
+                    : 'Click "Connect & Sync Drive" to match stored PDF filenames inside this folder.'}
+                </span>
+              </div>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">

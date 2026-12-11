@@ -4,11 +4,15 @@ import { cleanString } from '../data/initialData';
 const folderFileIndexCache = new Map<string, Map<string, string>>();
 const failedFolderLookups = new Set<string>();
 
+export function clearDriveResolverCache(): void {
+  folderFileIndexCache.clear();
+  failedFolderLookups.clear();
+}
+
 export function extractDriveFileId(input: unknown): string {
   const raw = cleanString(input);
   if (!raw) return '';
 
-  // Handle full Google Drive / Docs URLs
   const filePathMatch = raw.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
   if (filePathMatch?.[1]) return filePathMatch[1];
 
@@ -65,67 +69,234 @@ export function isDirectPdfUrl(input: unknown): boolean {
   );
 }
 
-export async function resolveDriveFileIdByName(
-  folderUrl: string,
-  fileName: string
-): Promise<string> {
-  const folderId = extractDriveFolderId(folderUrl);
-  const targetName = cleanString(fileName).toLowerCase();
-  if (!folderId || !targetName || isDirectPdfUrl(targetName)) return '';
+interface DriveFileItem {
+  id?: string;
+  name?: string;
+  mimeType?: string;
+  parents?: string[];
+}
 
-  const cachedMap = folderFileIndexCache.get(folderId);
-  if (cachedMap) {
-    const exact = cachedMap.get(targetName);
-    if (exact) return exact;
-    const withoutExt = targetName.replace(/\.pdf$/i, '');
-    return cachedMap.get(withoutExt) || '';
+async function queryDriveFiles(
+  q: string,
+  accessToken?: string | null,
+  pageToken?: string,
+  onUnauthorized?: () => void
+): Promise<{ files: DriveFileItem[]; nextPageToken?: string } | null> {
+  const params = new URLSearchParams({
+    q,
+    fields: 'nextPageToken,files(id,name,mimeType,parents)',
+    pageSize: '1000',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
+  });
+  if (pageToken) {
+    params.set('pageToken', pageToken);
   }
 
-  if (failedFolderLookups.has(folderId)) {
-    return '';
+  const headers: Record<string, string> = {};
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  } else {
+    const apiKey = cleanString(firebaseConfig.apiKey);
+    if (!apiKey) return null;
+    params.set('key', apiKey);
   }
-
-  const apiKey = cleanString(firebaseConfig.apiKey);
-  if (!apiKey) return '';
 
   try {
-    const q = `'${folderId}' in parents and trashed = false`;
-    const endpoint =
-      `https://www.googleapis.com/drive/v3/files` +
-      `?q=${encodeURIComponent(q)}` +
-      `&fields=files(id,name,mimeType)` +
-      `&pageSize=1000` +
-      `&supportsAllDrives=true` +
-      `&includeItemsFromAllDrives=true` +
-      `&key=${encodeURIComponent(apiKey)}`;
-
-    const res = await fetch(endpoint);
-    if (!res.ok) {
-      failedFolderLookups.add(folderId);
-      return '';
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+      { headers }
+    );
+    if (res.status === 401 && accessToken) {
+      onUnauthorized?.();
+      return null;
     }
-
+    if (!res.ok) {
+      return null;
+    }
     const data = (await res.json()) as {
-      files?: Array<{ id?: string; name?: string; mimeType?: string }>;
+      files?: DriveFileItem[];
+      nextPageToken?: string;
     };
-    const fileMap = new Map<string, string>();
-    for (const file of data.files || []) {
-      const id = cleanString(file.id);
-      const name = cleanString(file.name).toLowerCase();
-      if (!id || !name) continue;
-      fileMap.set(name, id);
-      const stem = name.replace(/\.pdf$/i, '');
-      if (stem && !fileMap.has(stem)) {
-        fileMap.set(stem, id);
+    return {
+      files: data.files || [],
+      nextPageToken: data.nextPageToken,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function indexDriveFolderTree(
+  folderUrl: string,
+  accessToken?: string | null,
+  forceRefresh = false,
+  onUnauthorized?: () => void
+): Promise<Map<string, string> | null> {
+  const rootFolderId = extractDriveFolderId(folderUrl);
+  if (!rootFolderId) return null;
+
+  const cacheKey = `${rootFolderId}:${accessToken ? 'oauth' : 'key'}`;
+  if (!forceRefresh) {
+    const cached = folderFileIndexCache.get(cacheKey);
+    if (cached) return cached;
+    if (failedFolderLookups.has(cacheKey)) return null;
+  } else {
+    folderFileIndexCache.delete(cacheKey);
+    failedFolderLookups.delete(cacheKey);
+  }
+
+  const fileMap = new Map<string, string>();
+  const visitedFolders = new Set<string>();
+  const folderQueue: string[] = [rootFolderId];
+  const MAX_FOLDERS = 60;
+  let hadAnySuccess = false;
+
+  while (folderQueue.length > 0 && visitedFolders.size < MAX_FOLDERS) {
+    const currentFolderId = folderQueue.shift()!;
+    if (visitedFolders.has(currentFolderId)) continue;
+    visitedFolders.add(currentFolderId);
+
+    let pageToken: string | undefined;
+    do {
+      const result = await queryDriveFiles(
+        `'${currentFolderId}' in parents and trashed = false`,
+        accessToken,
+        pageToken,
+        onUnauthorized
+      );
+      if (!result) {
+        pageToken = undefined;
+        break;
+      }
+      hadAnySuccess = true;
+      for (const item of result.files) {
+        const id = cleanString(item.id);
+        const name = cleanString(item.name);
+        if (!id || !name) continue;
+        if (item.mimeType === 'application/vnd.google-apps.folder') {
+          if (!visitedFolders.has(id) && folderQueue.length + visitedFolders.size < MAX_FOLDERS) {
+            folderQueue.push(id);
+          }
+          continue;
+        }
+        const lower = name.toLowerCase();
+        if (!fileMap.has(lower)) {
+          fileMap.set(lower, id);
+        }
+        const stem = lower.replace(/\.pdf$/i, '');
+        if (stem && !fileMap.has(stem)) {
+          fileMap.set(stem, id);
+        }
+      }
+      pageToken = result.nextPageToken;
+    } while (pageToken);
+  }
+
+  if (!hadAnySuccess) {
+    failedFolderLookups.add(cacheKey);
+    return null;
+  }
+
+  folderFileIndexCache.set(cacheKey, fileMap);
+  return fileMap;
+}
+
+export async function resolveDriveFileIdByName(
+  folderUrl: string,
+  fileName: string,
+  accessToken?: string | null,
+  onUnauthorized?: () => void
+): Promise<string> {
+  const rawName = cleanString(fileName);
+  const targetLower = rawName.toLowerCase();
+  if (!rawName || isDirectPdfUrl(rawName)) return '';
+
+  const folderId = extractDriveFolderId(folderUrl);
+  const cacheKey = folderId ? `${folderId}:${accessToken ? 'oauth' : 'key'}` : '';
+
+  if (cacheKey) {
+    const cachedMap = folderFileIndexCache.get(cacheKey);
+    if (cachedMap) {
+      const exact = cachedMap.get(targetLower);
+      if (exact) return exact;
+      const stemHit = cachedMap.get(targetLower.replace(/\.pdf$/i, ''));
+      if (stemHit) return stemHit;
+    }
+  }
+
+  // Fast direct filename query across accessible Drive (works even in deep subfolders)
+  if (accessToken) {
+    const escaped = rawName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const directRes = await queryDriveFiles(
+      `name = '${escaped}' and trashed = false and mimeType != 'application/vnd.google-apps.folder'`,
+      accessToken,
+      undefined,
+      onUnauthorized
+    );
+    if (directRes && directRes.files.length > 0) {
+      const inFolder = folderId
+        ? directRes.files.find((f) => f.parents?.includes(folderId))
+        : undefined;
+      const pickedId = cleanString((inFolder || directRes.files[0]).id);
+      if (pickedId) {
+        if (cacheKey) {
+          const map = folderFileIndexCache.get(cacheKey) || new Map<string, string>();
+          map.set(targetLower, pickedId);
+          map.set(targetLower.replace(/\.pdf$/i, ''), pickedId);
+          folderFileIndexCache.set(cacheKey, map);
+        }
+        return pickedId;
       }
     }
-    folderFileIndexCache.set(folderId, fileMap);
+  }
 
-    const exact = fileMap.get(targetName);
-    if (exact) return exact;
-    return fileMap.get(targetName.replace(/\.pdf$/i, '')) || '';
+  if (!folderId) return '';
+
+  // Fall back to indexing the folder tree (supports case-insensitive & stem matching)
+  const indexedMap = await indexDriveFolderTree(
+    folderUrl,
+    accessToken,
+    false,
+    onUnauthorized
+  );
+  if (!indexedMap) return '';
+
+  const exact = indexedMap.get(targetLower);
+  if (exact) return exact;
+  return indexedMap.get(targetLower.replace(/\.pdf$/i, '')) || '';
+}
+
+export async function fetchDrivePdfBlobUrl(
+  fileId: string,
+  accessToken: string,
+  onUnauthorized?: () => void
+): Promise<string | null> {
+  if (!fileId || !accessToken) return null;
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
+    );
+    if (res.status === 401) {
+      onUnauthorized?.();
+      return null;
+    }
+    if (!res.ok) {
+      return null;
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.includes('pdf') && !contentType.includes('octet-stream')) {
+      return null;
+    }
+    const buffer = await res.arrayBuffer();
+    const pdfBlob = new Blob([buffer], { type: 'application/pdf' });
+    return URL.createObjectURL(pdfBlob);
   } catch {
-    failedFolderLookups.add(folderId);
-    return '';
+    return null;
   }
 }

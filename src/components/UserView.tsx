@@ -14,6 +14,7 @@ import {
 import { cleanString, getCategoryById } from '../data/initialData';
 import {
   extractDriveFileId,
+  fetchDrivePdfBlobUrl,
   isDirectPdfUrl,
   resolveDriveFileIdByName,
 } from '../services/driveResolver';
@@ -24,9 +25,12 @@ interface UserViewProps {
   masterCategories: MasterCategory[];
   searchQuery: string;
   repositoryDriveUrl: string;
+  driveAccessToken: string | null;
   homeResetKey?: number;
   onSearchChange: (q: string) => void;
   onClearFilters: () => void;
+  onConnectGoogleDrive: () => void;
+  onClearDriveToken: () => void;
   onToast: (message: string, type?: 'success' | 'warning' | 'error') => void;
 }
 
@@ -35,14 +39,18 @@ export const UserView: React.FC<UserViewProps> = ({
   masterCategories,
   searchQuery,
   repositoryDriveUrl,
+  driveAccessToken,
   homeResetKey = 0,
   onSearchChange,
   onClearFilters,
+  onConnectGoogleDrive,
+  onClearDriveToken,
   onToast,
 }) => {
   const [selectedRecordId, setSelectedRecordId] = useState<number | null>(null);
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [resolvedDriveId, setResolvedDriveId] = useState('');
+  const [driveBlobUrl, setDriveBlobUrl] = useState('');
   const [isResolvingPdf, setIsResolvingPdf] = useState(false);
 
   const visibleRecords = useMemo(() => {
@@ -149,7 +157,9 @@ export const UserView: React.FC<UserViewProps> = ({
     setIsResolvingPdf(true);
     void resolveDriveFileIdByName(
       repositoryDriveUrl,
-      cleanString(selectedRecord.pdf_stored_name)
+      cleanString(selectedRecord.pdf_stored_name),
+      driveAccessToken,
+      onClearDriveToken
     ).then((foundId) => {
       if (!cancelled) {
         setResolvedDriveId(foundId);
@@ -160,7 +170,47 @@ export const UserView: React.FC<UserViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedRecord, repositoryDriveUrl]);
+  }, [selectedRecord, repositoryDriveUrl, driveAccessToken, onClearDriveToken]);
+
+  const activeSelectedDriveId = useMemo(() => {
+    if (!selectedRecord) return '';
+    return (
+      resolvedDriveId ||
+      extractDriveFileId(selectedRecord.drive_file_id) ||
+      extractDriveFileId(selectedRecord.pdf_stored_name)
+    );
+  }, [selectedRecord, resolvedDriveId]);
+
+  useEffect(() => {
+    if (!activeSelectedDriveId || !driveAccessToken) {
+      setDriveBlobUrl('');
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl = '';
+    void fetchDrivePdfBlobUrl(
+      activeSelectedDriveId,
+      driveAccessToken,
+      onClearDriveToken
+    ).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      if (url) {
+        createdUrl = url;
+        setDriveBlobUrl(url);
+      } else {
+        setDriveBlobUrl('');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [activeSelectedDriveId, driveAccessToken, onClearDriveToken]);
 
   const handleSelectRecord = (recordId: number) => {
     setSelectedRecordId(recordId);
@@ -169,6 +219,16 @@ export const UserView: React.FC<UserViewProps> = ({
 
   const handleDownloadPdf = (rec: ArchiveRecord) => {
     const filename = cleanString(rec.pdf_stored_name) || `archive_record_${rec.id}.pdf`;
+    if (driveBlobUrl && Number(rec.id) === Number(selectedRecordId)) {
+      const a = document.createElement('a');
+      a.href = driveBlobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      onToast(`Downloaded "${filename}"`);
+      return;
+    }
     const activeDriveId =
       resolvedDriveId ||
       extractDriveFileId(rec.drive_file_id) ||
@@ -234,16 +294,15 @@ export const UserView: React.FC<UserViewProps> = ({
   if (selectedRecord) {
     const cat = getCategoryById(masterCategories, selectedRecord.list_id);
     const isClosed = cleanString(selectedRecord.date_closed) !== '';
-    const activeDriveId =
-      resolvedDriveId ||
-      extractDriveFileId(selectedRecord.drive_file_id) ||
-      extractDriveFileId(selectedRecord.pdf_stored_name);
+    const activeDriveId = activeSelectedDriveId;
     const directPdfUrl = isDirectPdfUrl(selectedRecord.pdf_stored_name)
       ? cleanString(selectedRecord.pdf_stored_name)
       : '';
-    const actualPdfSrc = activeDriveId
-      ? `https://drive.google.com/file/d/${activeDriveId}/preview`
-      : directPdfUrl;
+    const actualPdfSrc =
+      driveBlobUrl ||
+      (activeDriveId
+        ? `https://drive.google.com/file/d/${activeDriveId}/preview`
+        : directPdfUrl);
 
     return (
       <section className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs flex flex-col">
@@ -395,20 +454,37 @@ export const UserView: React.FC<UserViewProps> = ({
                   {cleanString(selectedRecord.pdf_stored_name) || 'Not specified'}
                 </code>
                 .{' '}
-                {!isResolvingPdf &&
-                  'Ask an Administrator to link the Google Drive File ID, or search for this filename inside the DMS Drive folder.'}
+                {!isResolvingPdf && !driveAccessToken
+                  ? 'Connect Google Drive to load this PDF from your repository folder.'
+                  : !isResolvingPdf
+                    ? 'This filename was not found in the configured Google Drive folder or has not been linked yet.'
+                    : ''}
               </p>
-              {!isResolvingPdf && repositoryDriveUrl && (
-                <a
-                  href={repositoryDriveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
-                >
-                  <HardDrive className="w-3.5 h-3.5" />
-                  <span>Open DMS Folder in Google Drive</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+              {!isResolvingPdf && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  {!driveAccessToken && (
+                    <button
+                      type="button"
+                      onClick={onConnectGoogleDrive}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition cursor-pointer"
+                    >
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>Connect Google Drive</span>
+                    </button>
+                  )}
+                  {repositoryDriveUrl && (
+                    <a
+                      href={repositoryDriveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                    >
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>Open DMS Folder in Google Drive</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
               )}
             </div>
           )}

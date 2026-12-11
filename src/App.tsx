@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  GoogleAuthProvider,
   type User,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
@@ -33,7 +35,12 @@ import {
   saveAppSettingsToCloud,
   saveArchiveRecordToCloud,
   syncBulkArchiveToCloud,
+  syncRecordsBatchToCloud,
 } from './services/archiveFirestore';
+import {
+  clearDriveResolverCache,
+  indexDriveFolderTree,
+} from './services/driveResolver';
 import type {
   AdminTab,
   AdminUserEntry,
@@ -181,9 +188,13 @@ export default function App() {
   const [usersList, setUsersList] = useState<AppUserEntry[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [driveAccessToken, setDriveAccessToken] = useState<string | null>(null);
+  const [isSyncingDrive, setIsSyncingDrive] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
   const isSigningInFlowRef = useRef(false);
+  const recordsRef = useRef<ArchiveRecord[]>(records);
+  recordsRef.current = records;
 
   const [role, setRole] = useState<RoleMode>('login');
   const [adminTab, setAdminTab] = useState<AdminTab>('addFile');
@@ -232,6 +243,8 @@ export default function App() {
           );
           if (!status.isRegistered) {
             await signOut(auth);
+            setDriveAccessToken(null);
+            clearDriveResolverCache();
             setFirebaseUser(null);
             setIsRegisteredUser(false);
             setIsCloudAdmin(false);
@@ -274,6 +287,8 @@ export default function App() {
           setAuthError(msg);
         }
       } else {
+        setDriveAccessToken(null);
+        clearDriveResolverCache();
         setFirebaseUser(null);
         setIsRegisteredUser(false);
         setIsCloudAdmin(false);
@@ -483,6 +498,11 @@ export default function App() {
         showToast(msg, 'error');
         return;
       }
+      const credential = GoogleAuthProvider.credentialFromResult(cred);
+      if (credential?.accessToken) {
+        setDriveAccessToken(credential.accessToken);
+        clearDriveResolverCache();
+      }
       setAuthError(null);
       setFirebaseUser(cred.user);
       setIsRegisteredUser(true);
@@ -506,6 +526,42 @@ export default function App() {
     }
   };
 
+  const handleClearDriveToken = useCallback(() => {
+    setDriveAccessToken(null);
+    clearDriveResolverCache();
+  }, []);
+
+  const handleConnectGoogleDrive = async (): Promise<string | null> => {
+    setIsSigningIn(true);
+    isSigningInFlowRef.current = true;
+    try {
+      const result = auth.currentUser
+        ? await reauthenticateWithPopup(auth.currentUser, googleProvider)
+        : await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const token = credential?.accessToken || null;
+      if (!token) {
+        showToast(
+          'Google Drive permission was not granted. Please allow Google Drive access in the popup.',
+          'warning'
+        );
+        return null;
+      }
+      setDriveAccessToken(token);
+      clearDriveResolverCache();
+      showToast('Connected to Google Drive');
+      return token;
+    } catch (err) {
+      console.error('Google Drive connect error:', err);
+      const { message, severity } = formatGoogleSignInError(err);
+      showToast(message, severity);
+      return null;
+    } finally {
+      isSigningInFlowRef.current = false;
+      setIsSigningIn(false);
+    }
+  };
+
   const handleSignOut = async () => {
     if (firebaseUser) {
       try {
@@ -514,6 +570,8 @@ export default function App() {
         // Ignore signOut error
       }
     }
+    setDriveAccessToken(null);
+    clearDriveResolverCache();
     setAuthError(null);
     setFirebaseUser(null);
     setIsRegisteredUser(false);
@@ -570,8 +628,81 @@ export default function App() {
     }
   };
 
+  const handleSyncDriveFiles = async (
+    urlOverride?: string,
+    tokenOverride?: string | null
+  ) => {
+    const targetUrl = cleanString(urlOverride || repositoryDriveUrl);
+    if (!targetUrl) {
+      showToast('Please enter and save a Google Drive folder URL first.', 'warning');
+      return;
+    }
+
+    let token = tokenOverride ?? driveAccessToken;
+    if (!token) {
+      token = await handleConnectGoogleDrive();
+      if (!token) return;
+    }
+
+    setIsSyncingDrive(true);
+    try {
+      const fileMap = await indexDriveFolderTree(
+        targetUrl,
+        token,
+        true,
+        handleClearDriveToken
+      );
+      if (!fileMap) {
+        showToast(
+          'Could not read files from this Google Drive folder. Check folder access and reconnect Google Drive.',
+          'warning'
+        );
+        return;
+      }
+
+      const currentRecords = recordsRef.current;
+      const updatedRecords: ArchiveRecord[] = [];
+      const nextAllRecords = currentRecords.map((rec) => {
+        const storedLower = cleanString(rec.pdf_stored_name).toLowerCase();
+        if (!storedLower) return rec;
+        const matchedId =
+          fileMap.get(storedLower) ||
+          fileMap.get(storedLower.replace(/\.pdf$/i, '')) ||
+          '';
+        if (matchedId && matchedId !== cleanString(rec.drive_file_id)) {
+          const updated = { ...rec, drive_file_id: matchedId };
+          updatedRecords.push(updated);
+          return updated;
+        }
+        return rec;
+      });
+
+      if (updatedRecords.length > 0) {
+        setRecords(nextAllRecords);
+        if (firebaseUser && effectiveIsCloudAdmin) {
+          await syncRecordsBatchToCloud(updatedRecords, firebaseUser.uid);
+        }
+        showToast(
+          `Matched & linked ${updatedRecords.length} PDF(s) from Google Drive (${fileMap.size} indexed)`
+        );
+      } else {
+        const alreadyLinkedCount = currentRecords.filter((r) =>
+          Boolean(cleanString(r.drive_file_id))
+        ).length;
+        showToast(
+          `Scanned Google Drive folder (${alreadyLinkedCount} record(s) linked)`
+        );
+      }
+    } catch (err) {
+      if (err instanceof Error) setFatalError(err);
+    } finally {
+      setIsSyncingDrive(false);
+    }
+  };
+
   const handleSaveDriveUrl = async (url: string) => {
     setRepositoryDriveUrl(url);
+    clearDriveResolverCache();
     try {
       localStorage.setItem(STORAGE_KEYS.DRIVE_URL, url);
     } catch {
@@ -593,6 +724,10 @@ export default function App() {
         if (err instanceof Error) setFatalError(err);
       }
     }
+
+    if (driveAccessToken) {
+      void handleSyncDriveFiles(url, driveAccessToken);
+    }
   };
 
   const handleImportExcelDataset = async (
@@ -605,19 +740,41 @@ export default function App() {
     if (nextCategories && nextCategories.length > 0) {
       setMasterCategories(nextCategories);
     }
-    setRecords(nextRecords);
+
+    let recordsToSave = nextRecords;
+    if (driveAccessToken && repositoryDriveUrl) {
+      const fileMap = await indexDriveFolderTree(
+        repositoryDriveUrl,
+        driveAccessToken,
+        false,
+        handleClearDriveToken
+      );
+      if (fileMap) {
+        recordsToSave = nextRecords.map((rec) => {
+          if (cleanString(rec.drive_file_id)) return rec;
+          const storedLower = cleanString(rec.pdf_stored_name).toLowerCase();
+          const matchedId =
+            fileMap.get(storedLower) ||
+            fileMap.get(storedLower.replace(/\.pdf$/i, '')) ||
+            '';
+          return matchedId ? { ...rec, drive_file_id: matchedId } : rec;
+        });
+      }
+    }
+
+    setRecords(recordsToSave);
     setIsCustomDataset(true);
     setDatasetSourceLabel(
-      `Loaded "${fileName}" (${nextRecords.length} Sanitized Records)`
+      `Loaded "${fileName}" (${recordsToSave.length} Sanitized Records)`
     );
     showToast(
-      `Successfully imported & sanitized ${nextRecords.length} records from ${fileName}`
+      `Successfully imported & sanitized ${recordsToSave.length} records from ${fileName}`
     );
 
     if (firebaseUser && effectiveIsCloudAdmin) {
       try {
         await syncBulkArchiveToCloud(
-          nextRecords,
+          recordsToSave,
           categoriesToUse,
           {
             repositoryDriveUrl,
@@ -626,7 +783,7 @@ export default function App() {
           },
           firebaseUser.uid
         );
-        showToast(`Synced ${nextRecords.length} records to Firestore`);
+        showToast(`Synced ${recordsToSave.length} records to Firestore`);
       } catch (err) {
         if (err instanceof Error) setFatalError(err);
       }
@@ -805,9 +962,12 @@ export default function App() {
                 masterCategories={masterCategories}
                 searchQuery={searchQuery}
                 repositoryDriveUrl={repositoryDriveUrl}
+                driveAccessToken={driveAccessToken}
                 homeResetKey={homeResetKey}
                 onSearchChange={setSearchQuery}
                 onClearFilters={handleClearFilters}
+                onConnectGoogleDrive={() => void handleConnectGoogleDrive()}
+                onClearDriveToken={handleClearDriveToken}
                 onToast={showToast}
               />
             ) : (
@@ -817,6 +977,8 @@ export default function App() {
                 addedRecordIds={addedRecordIds}
                 adminTab={adminTab}
                 repositoryDriveUrl={repositoryDriveUrl}
+                driveAccessToken={driveAccessToken}
+                isSyncingDrive={isSyncingDrive}
                 brandLogoDataUrl={brandLogoDataUrl}
                 brandLogoFileName={brandLogoFileName}
                 datasetSourceLabel={datasetSourceLabel}
@@ -835,6 +997,9 @@ export default function App() {
                 onSaveRecord={(payload, isEdit) => void handleSaveRecord(payload, isEdit)}
                 onDeleteRecord={(id) => void handleDeleteRecord(id)}
                 onSaveDriveUrl={(url) => void handleSaveDriveUrl(url)}
+                onSyncDriveFiles={() => void handleSyncDriveFiles()}
+                onConnectGoogleDrive={() => void handleConnectGoogleDrive()}
+                onClearDriveToken={handleClearDriveToken}
                 onImportExcelDataset={(nextRecs, nextCats, fileName) =>
                   void handleImportExcelDataset(nextRecs, nextCats, fileName)
                 }

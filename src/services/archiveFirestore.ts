@@ -529,3 +529,53 @@ export async function syncBulkArchiveToCloud(
     handleFirestoreError(error, OperationType.WRITE, RECORDS_COLLECTION);
   }
 }
+
+export async function syncRecordsBatchToCloud(
+  recordsToSync: ArchiveRecord[],
+  uid: string
+): Promise<void> {
+  if (recordsToSync.length === 0) return;
+  const CHUNK_SIZE = 400;
+
+  try {
+    for (let i = 0; i < recordsToSync.length; i += CHUNK_SIZE) {
+      const slice = recordsToSync.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const rec of slice) {
+        const recRef = doc(db, RECORDS_COLLECTION, String(rec.id));
+        const recSnap = await getDoc(recRef);
+        const recFields = {
+          list_id: Math.max(1, Number(rec.list_id) || 1),
+          efile_no: clampString(rec.efile_no, 120),
+          comp_no: clampString(rec.comp_no, 80),
+          hard_file_no: clampString(rec.hard_file_no, 120),
+          subject: sanitizeSubject(rec.subject, rec.id),
+          volume_label: clampString(rec.volume_label, 60),
+          financial_year: clampString(rec.financial_year, 30),
+          created_date: clampString(rec.created_date, 30),
+          date_opened: clampString(rec.date_opened, 30),
+          date_closed: clampString(rec.date_closed, 30),
+          department: clampString(rec.department || 'SPM-NIWAS', 80),
+          format_type: sanitizeFormatType(rec.format_type),
+          pdf_stored_name: sanitizePdfName(rec.pdf_stored_name, rec.id),
+          drive_file_id: sanitizeDriveId(rec.drive_file_id),
+          visibility: 'public' as const,
+          updatedBy: uid,
+          updatedAt: serverTimestamp(),
+        };
+        if (recSnap.exists()) {
+          batch.update(recRef, recFields);
+        } else {
+          batch.set(recRef, {
+            id: Math.max(1, Number(rec.id)),
+            ...recFields,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, RECORDS_COLLECTION);
+  }
+}
