@@ -21,7 +21,12 @@ import {
   cleanString,
   getCategoryById,
 } from './data/initialData';
-import { auth, googleProvider, SUPER_ADMIN_EMAIL } from './firebase';
+import {
+  auth,
+  googleDriveProvider,
+  googleProvider,
+  SUPER_ADMIN_EMAIL,
+} from './firebase';
 import {
   addAdminToCloud,
   addUserToCloud,
@@ -498,11 +503,6 @@ export default function App() {
         showToast(msg, 'error');
         return;
       }
-      const credential = GoogleAuthProvider.credentialFromResult(cred);
-      if (credential?.accessToken) {
-        setDriveAccessToken(credential.accessToken);
-        clearDriveResolverCache();
-      }
       setAuthError(null);
       setFirebaseUser(cred.user);
       setIsRegisteredUser(true);
@@ -536,8 +536,8 @@ export default function App() {
     isSigningInFlowRef.current = true;
     try {
       const result = auth.currentUser
-        ? await reauthenticateWithPopup(auth.currentUser, googleProvider)
-        : await signInWithPopup(auth, googleProvider);
+        ? await reauthenticateWithPopup(auth.currentUser, googleDriveProvider)
+        : await signInWithPopup(auth, googleDriveProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       const token = credential?.accessToken || null;
       if (!token) {

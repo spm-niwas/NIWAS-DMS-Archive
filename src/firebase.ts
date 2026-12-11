@@ -10,9 +10,15 @@ export const SCOPES = [
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+// Standard Google Sign-In provider (no Workspace scopes so all registered users can log in cleanly)
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
-SCOPES.forEach((scope) => googleProvider.addScope(scope));
+
+// Dedicated Google Drive OAuth provider used only when explicitly connecting/syncing Google Drive
+export const googleDriveProvider = new GoogleAuthProvider();
+googleDriveProvider.setCustomParameters({ prompt: 'select_account' });
+SCOPES.forEach((scope) => googleDriveProvider.addScope(scope));
 
 export const SUPER_ADMIN_EMAIL = 'director@spmniwas.in';
 
