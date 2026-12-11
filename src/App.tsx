@@ -24,6 +24,7 @@ import {
 import {
   auth,
   googleDriveProvider,
+  googleGmailProvider,
   googleProvider,
   SUPER_ADMIN_EMAIL,
 } from './firebase';
@@ -46,6 +47,7 @@ import {
   clearDriveResolverCache,
   indexDriveFolderTree,
 } from './services/driveResolver';
+import { sendAccessNotificationEmail } from './services/gmailNotifier';
 import type {
   AdminTab,
   AdminUserEntry,
@@ -194,6 +196,7 @@ export default function App() {
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [driveAccessToken, setDriveAccessToken] = useState<string | null>(null);
+  const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(null);
   const [isSyncingDrive, setIsSyncingDrive] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
@@ -249,6 +252,7 @@ export default function App() {
           if (!status.isRegistered) {
             await signOut(auth);
             setDriveAccessToken(null);
+            setGmailAccessToken(null);
             clearDriveResolverCache();
             setFirebaseUser(null);
             setIsRegisteredUser(false);
@@ -293,6 +297,7 @@ export default function App() {
         }
       } else {
         setDriveAccessToken(null);
+        setGmailAccessToken(null);
         clearDriveResolverCache();
         setFirebaseUser(null);
         setIsRegisteredUser(false);
@@ -531,6 +536,10 @@ export default function App() {
     clearDriveResolverCache();
   }, []);
 
+  const handleClearGmailToken = useCallback(() => {
+    setGmailAccessToken(null);
+  }, []);
+
   const handleConnectGoogleDrive = async (): Promise<string | null> => {
     setIsSigningIn(true);
     isSigningInFlowRef.current = true;
@@ -562,6 +571,42 @@ export default function App() {
     }
   };
 
+  const handleConnectGmail = async (silentToast = false): Promise<string | null> => {
+    setIsSigningIn(true);
+    isSigningInFlowRef.current = true;
+    try {
+      const result = auth.currentUser
+        ? await reauthenticateWithPopup(auth.currentUser, googleGmailProvider)
+        : await signInWithPopup(auth, googleGmailProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const token = credential?.accessToken || null;
+      if (!token) {
+        if (!silentToast) {
+          showToast(
+            'Gmail send permission was not granted. Please allow Gmail access in the popup.',
+            'warning'
+          );
+        }
+        return null;
+      }
+      setGmailAccessToken(token);
+      if (!silentToast) {
+        showToast('Connected Gmail for access notifications');
+      }
+      return token;
+    } catch (err) {
+      console.error('Gmail connect error:', err);
+      const { message, severity } = formatGoogleSignInError(err);
+      if (!silentToast) {
+        showToast(message, severity);
+      }
+      return null;
+    } finally {
+      isSigningInFlowRef.current = false;
+      setIsSigningIn(false);
+    }
+  };
+
   const handleSignOut = async () => {
     if (firebaseUser) {
       try {
@@ -571,6 +616,7 @@ export default function App() {
       }
     }
     setDriveAccessToken(null);
+    setGmailAccessToken(null);
     clearDriveResolverCache();
     setAuthError(null);
     setFirebaseUser(null);
@@ -878,6 +924,10 @@ export default function App() {
 
   const handleAddAdmin = async (email: string, name: string) => {
     if (!firebaseUser || !effectiveIsSuperAdmin) return;
+    let token = gmailAccessToken;
+    if (!token) {
+      token = await handleConnectGmail(true);
+    }
     try {
       const created = await addAdminToCloud(email, name, firebaseUser.uid);
       setAdminsList((prev) =>
@@ -885,7 +935,30 @@ export default function App() {
           a.email.localeCompare(b.email)
         )
       );
-      showToast(`Granted Admin access to ${created.email}`);
+      if (token) {
+        const emailResult = await sendAccessNotificationEmail({
+          accessToken: token,
+          recipientEmail: created.email,
+          recipientName: created.name,
+          role: 'admin',
+          action: 'added',
+          actorEmail: getUserEmail(firebaseUser),
+          onUnauthorized: handleClearGmailToken,
+        });
+        if (emailResult.ok) {
+          showToast(`Granted Admin access to ${created.email} & sent welcome email`);
+        } else {
+          showToast(
+            `Granted Admin access to ${created.email}, but email failed: ${emailResult.error}`,
+            'warning'
+          );
+        }
+      } else {
+        showToast(
+          `Granted Admin access to ${created.email} (click Connect Gmail to send welcome emails)`,
+          'warning'
+        );
+      }
     } catch (err) {
       if (err instanceof Error) setFatalError(err);
     }
@@ -893,10 +966,38 @@ export default function App() {
 
   const handleRemoveAdmin = async (adminDocId: string, email: string) => {
     if (!firebaseUser || !effectiveIsSuperAdmin) return;
+    const targetAdmin = adminsList.find((a) => a.id === adminDocId);
+    let token = gmailAccessToken;
+    if (!token) {
+      token = await handleConnectGmail(true);
+    }
     try {
       await removeAdminFromCloud(adminDocId);
       setAdminsList((prev) => prev.filter((a) => a.id !== adminDocId));
-      showToast(`Revoked Admin access for ${email}`, 'warning');
+      if (token) {
+        const emailResult = await sendAccessNotificationEmail({
+          accessToken: token,
+          recipientEmail: email,
+          recipientName: targetAdmin?.name,
+          role: 'admin',
+          action: 'removed',
+          actorEmail: getUserEmail(firebaseUser),
+          onUnauthorized: handleClearGmailToken,
+        });
+        if (emailResult.ok) {
+          showToast(`Revoked Admin access for ${email} & sent notification email`, 'warning');
+        } else {
+          showToast(
+            `Revoked Admin access for ${email}, but email failed: ${emailResult.error}`,
+            'warning'
+          );
+        }
+      } else {
+        showToast(
+          `Revoked Admin access for ${email} (notification email not sent)`,
+          'warning'
+        );
+      }
     } catch (err) {
       if (err instanceof Error) setFatalError(err);
     }
@@ -904,6 +1005,10 @@ export default function App() {
 
   const handleAddUser = async (email: string, name: string) => {
     if (!firebaseUser || !effectiveIsCloudAdmin) return;
+    let token = gmailAccessToken;
+    if (!token) {
+      token = await handleConnectGmail(true);
+    }
     try {
       const created = await addUserToCloud(email, name, firebaseUser.uid);
       setUsersList((prev) =>
@@ -911,7 +1016,30 @@ export default function App() {
           a.email.localeCompare(b.email)
         )
       );
-      showToast(`Added user ${created.email}`);
+      if (token) {
+        const emailResult = await sendAccessNotificationEmail({
+          accessToken: token,
+          recipientEmail: created.email,
+          recipientName: created.name,
+          role: 'user',
+          action: 'added',
+          actorEmail: getUserEmail(firebaseUser),
+          onUnauthorized: handleClearGmailToken,
+        });
+        if (emailResult.ok) {
+          showToast(`Added user ${created.email} & sent welcome email`);
+        } else {
+          showToast(
+            `Added user ${created.email}, but email failed: ${emailResult.error}`,
+            'warning'
+          );
+        }
+      } else {
+        showToast(
+          `Added user ${created.email} (click Connect Gmail to send welcome emails)`,
+          'warning'
+        );
+      }
     } catch (err) {
       if (err instanceof Error) setFatalError(err);
     }
@@ -919,10 +1047,38 @@ export default function App() {
 
   const handleRemoveUser = async (userDocId: string, email: string) => {
     if (!firebaseUser || !effectiveIsCloudAdmin) return;
+    const targetUser = usersList.find((u) => u.id === userDocId);
+    let token = gmailAccessToken;
+    if (!token) {
+      token = await handleConnectGmail(true);
+    }
     try {
       await removeUserFromCloud(userDocId);
       setUsersList((prev) => prev.filter((u) => u.id !== userDocId));
-      showToast(`Removed user ${email}`, 'warning');
+      if (token) {
+        const emailResult = await sendAccessNotificationEmail({
+          accessToken: token,
+          recipientEmail: email,
+          recipientName: targetUser?.name,
+          role: 'user',
+          action: 'removed',
+          actorEmail: getUserEmail(firebaseUser),
+          onUnauthorized: handleClearGmailToken,
+        });
+        if (emailResult.ok) {
+          showToast(`Removed user ${email} & sent notification email`, 'warning');
+        } else {
+          showToast(
+            `Removed user ${email}, but email failed: ${emailResult.error}`,
+            'warning'
+          );
+        }
+      } else {
+        showToast(
+          `Removed user ${email} (notification email not sent)`,
+          'warning'
+        );
+      }
     } catch (err) {
       if (err instanceof Error) setFatalError(err);
     }
@@ -978,6 +1134,7 @@ export default function App() {
                 adminTab={adminTab}
                 repositoryDriveUrl={repositoryDriveUrl}
                 driveAccessToken={driveAccessToken}
+                gmailConnected={Boolean(gmailAccessToken)}
                 isSyncingDrive={isSyncingDrive}
                 brandLogoDataUrl={brandLogoDataUrl}
                 brandLogoFileName={brandLogoFileName}
@@ -1000,6 +1157,7 @@ export default function App() {
                 onSyncDriveFiles={() => void handleSyncDriveFiles()}
                 onConnectGoogleDrive={() => void handleConnectGoogleDrive()}
                 onClearDriveToken={handleClearDriveToken}
+                onConnectGmail={() => void handleConnectGmail()}
                 onImportExcelDataset={(nextRecs, nextCats, fileName) =>
                   void handleImportExcelDataset(nextRecs, nextCats, fileName)
                 }

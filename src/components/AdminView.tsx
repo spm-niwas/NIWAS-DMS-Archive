@@ -20,6 +20,7 @@ import {
   Landmark,
   LayoutTemplate,
   LogIn,
+  Mail,
   Pencil,
   Plus,
   RotateCcw,
@@ -55,6 +56,7 @@ interface AdminViewProps {
   adminTab: AdminTab;
   repositoryDriveUrl: string;
   driveAccessToken: string | null;
+  gmailConnected: boolean;
   isSyncingDrive: boolean;
   brandLogoDataUrl: string;
   brandLogoFileName: string;
@@ -75,6 +77,7 @@ interface AdminViewProps {
   onSyncDriveFiles: () => void;
   onConnectGoogleDrive: () => void;
   onClearDriveToken: () => void;
+  onConnectGmail: () => void;
   onImportExcelDataset: (
     nextRecords: ArchiveRecord[],
     nextCategories: MasterCategory[] | null,
@@ -212,6 +215,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   adminTab,
   repositoryDriveUrl,
   driveAccessToken,
+  gmailConnected,
   isSyncingDrive,
   brandLogoDataUrl,
   brandLogoFileName,
@@ -232,6 +236,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSyncDriveFiles,
   onConnectGoogleDrive,
   onClearDriveToken,
+  onConnectGmail,
   onImportExcelDataset,
   onAddAdmin,
   onRemoveAdmin,
@@ -1873,11 +1878,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* PANE 4: MANAGE ADMINS (SUPER ADMIN ONLY) */}
         {adminTab === 'admins' && isSuperAdmin && (
           <div className="space-y-5">
-            <div className="pb-3 border-b border-slate-200">
-              <h3 className="text-lg font-bold text-slate-900">Manage Admin</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Add and manage authorized Google administrator accounts.
-              </p>
+            <div className="pb-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Manage Admin</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Add and manage authorized Google administrator accounts. Automatic welcome and removal emails are sent via Gmail.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onConnectGmail}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer shrink-0 self-start sm:self-center ${
+                  gmailConnected
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>{gmailConnected ? 'Gmail Alerts Connected' : 'Connect Gmail'}</span>
+              </button>
             </div>
 
             {/* Add Admin Form */}
@@ -2054,11 +2073,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* PANE 5: MANAGE USERS (ADMIN ONLY) */}
         {adminTab === 'users' && !isSuperAdmin && (
           <div className="space-y-5">
-            <div className="pb-3 border-b border-slate-200">
-              <h3 className="text-lg font-bold text-slate-900">Manage Users</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Add and manage authorized Google user accounts.
-              </p>
+            <div className="pb-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Manage Users</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Add and manage authorized Google user accounts. Automatic welcome and removal emails are sent via Gmail.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onConnectGmail}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer shrink-0 self-start sm:self-center ${
+                  gmailConnected
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>{gmailConnected ? 'Gmail Alerts Connected' : 'Connect Gmail'}</span>
+              </button>
             </div>
 
             {/* Add User Form */}

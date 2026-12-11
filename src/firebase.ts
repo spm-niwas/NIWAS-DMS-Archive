@@ -5,6 +5,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/gmail.send',
 ];
 
 const app = initializeApp(firebaseConfig);
@@ -18,7 +19,12 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 // Dedicated Google Drive OAuth provider used only when explicitly connecting/syncing Google Drive
 export const googleDriveProvider = new GoogleAuthProvider();
 googleDriveProvider.setCustomParameters({ prompt: 'select_account' });
-SCOPES.forEach((scope) => googleDriveProvider.addScope(scope));
+googleDriveProvider.addScope('https://www.googleapis.com/auth/drive.readonly');
+
+// Dedicated Gmail OAuth provider used only for sending user/admin access notifications
+export const googleGmailProvider = new GoogleAuthProvider();
+googleGmailProvider.setCustomParameters({ prompt: 'select_account' });
+googleGmailProvider.addScope('https://www.googleapis.com/auth/gmail.send');
 
 export const SUPER_ADMIN_EMAIL = 'director@spmniwas.in';
 
