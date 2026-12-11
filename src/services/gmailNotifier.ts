@@ -3,14 +3,28 @@ import { cleanString } from '../data/initialData';
 export type AccessEmailAction = 'added' | 'removed';
 export type AccessEmailRole = 'admin' | 'user';
 
-export interface SendAccessEmailParams {
-  accessToken: string;
+export interface AccessEmailDraft {
+  to: string;
+  recipientName: string;
+  role: AccessEmailRole;
+  action: AccessEmailAction;
+  subject: string;
+  plainBody: string;
+  htmlBody: string;
+  mailtoUrl: string;
+}
+
+export interface BuildAccessEmailParams {
   recipientEmail: string;
   recipientName?: string;
   role: AccessEmailRole;
   action: AccessEmailAction;
   actorEmail?: string | null;
   portalUrl?: string;
+}
+
+export interface SendAccessEmailParams extends BuildAccessEmailParams {
+  accessToken: string;
   onUnauthorized?: () => void;
 }
 
@@ -47,21 +61,15 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export async function sendAccessNotificationEmail({
-  accessToken,
+export function buildAccessEmailContent({
   recipientEmail,
   recipientName,
   role,
   action,
   actorEmail,
   portalUrl,
-  onUnauthorized,
-}: SendAccessEmailParams): Promise<{ ok: boolean; error?: string }> {
+}: BuildAccessEmailParams): AccessEmailDraft {
   const to = stripHeaderBreaks(cleanString(recipientEmail).toLowerCase());
-  if (!to || !accessToken) {
-    return { ok: false, error: 'Missing recipient email or Gmail authorization.' };
-  }
-
   const displayName = stripHeaderBreaks(cleanString(recipientName)) || to;
   const roleTitle = role === 'admin' ? 'Admin' : 'User';
   const roleCapabilities =
@@ -71,7 +79,8 @@ export async function sendAccessNotificationEmail({
   const appUrl =
     cleanString(portalUrl) ||
     (typeof window !== 'undefined' ? window.location.origin : '');
-  const updatedBy = stripHeaderBreaks(cleanString(actorEmail)) || 'SPM NIWAS Administrator';
+  const updatedBy =
+    stripHeaderBreaks(cleanString(actorEmail)) || 'SPM NIWAS Administrator';
 
   const subject =
     action === 'added'
@@ -130,10 +139,40 @@ export async function sendAccessNotificationEmail({
   <p style="color: #475569; font-size: 13px;">Regards,<br/>SPM NIWAS Digital Archive</p>
 </div>`.trim();
 
+  const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(
+    subject
+  )}&body=${encodeURIComponent(plainBody)}`;
+
+  return {
+    to,
+    recipientName: displayName,
+    role,
+    action,
+    subject,
+    plainBody,
+    htmlBody,
+    mailtoUrl,
+  };
+}
+
+export async function sendAccessNotificationEmail({
+  accessToken,
+  onUnauthorized,
+  ...draftParams
+}: SendAccessEmailParams): Promise<{ ok: boolean; draft: AccessEmailDraft; error?: string }> {
+  const draft = buildAccessEmailContent(draftParams);
+  if (!draft.to || !accessToken) {
+    return {
+      ok: false,
+      draft,
+      error: 'Missing recipient email or Gmail authorization.',
+    };
+  }
+
   const boundary = `spmniwas_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const rawMessage = [
-    `To: ${to}`,
-    `Subject: ${encodeRfc2047Subject(subject)}`,
+    `To: ${draft.to}`,
+    `Subject: ${encodeRfc2047Subject(draft.subject)}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
     '',
@@ -141,13 +180,13 @@ export async function sendAccessNotificationEmail({
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
     '',
-    toBase64Standard(plainBody),
+    toBase64Standard(draft.plainBody),
     '',
     `--${boundary}`,
     'Content-Type: text/html; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
     '',
-    toBase64Standard(htmlBody),
+    toBase64Standard(draft.htmlBody),
     '',
     `--${boundary}--`,
   ].join('\r\n');
@@ -169,7 +208,11 @@ export async function sendAccessNotificationEmail({
 
     if (res.status === 401) {
       onUnauthorized?.();
-      return { ok: false, error: 'Gmail authorization expired. Please reconnect Gmail.' };
+      return {
+        ok: false,
+        draft,
+        error: 'Gmail authorization expired. Please reconnect Gmail.',
+      };
     }
 
     if (!res.ok) {
@@ -180,13 +223,14 @@ export async function sendAccessNotificationEmail({
       } catch {
         // Ignore parse error
       }
-      return { ok: false, error: detail };
+      return { ok: false, draft, error: detail };
     }
 
-    return { ok: true };
+    return { ok: true, draft };
   } catch (err) {
     return {
       ok: false,
+      draft,
       error: err instanceof Error ? err.message : 'Network error sending Gmail message.',
     };
   }

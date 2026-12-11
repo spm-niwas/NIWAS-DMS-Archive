@@ -8,6 +8,7 @@ import {
   Bookmark,
   ChevronDown,
   CloudUpload,
+  Copy,
   Download,
   ExternalLink,
   FilePlus2,
@@ -30,6 +31,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { cleanString, getCategoryById } from '../data/initialData';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
@@ -39,6 +41,7 @@ import {
   isDirectPdfUrl,
   resolveDriveFileIdByName,
 } from '../services/driveResolver';
+import type { AccessEmailDraft } from '../services/gmailNotifier';
 import type {
   AdminTab,
   AdminUserEntry,
@@ -57,6 +60,7 @@ interface AdminViewProps {
   repositoryDriveUrl: string;
   driveAccessToken: string | null;
   gmailConnected: boolean;
+  pendingAccessEmail: AccessEmailDraft | null;
   isSyncingDrive: boolean;
   brandLogoDataUrl: string;
   brandLogoFileName: string;
@@ -78,6 +82,8 @@ interface AdminViewProps {
   onConnectGoogleDrive: () => void;
   onClearDriveToken: () => void;
   onConnectGmail: () => void;
+  onSendPendingEmailViaGmail: () => void;
+  onDismissPendingEmail: () => void;
   onImportExcelDataset: (
     nextRecords: ArchiveRecord[],
     nextCategories: MasterCategory[] | null,
@@ -216,6 +222,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   repositoryDriveUrl,
   driveAccessToken,
   gmailConnected,
+  pendingAccessEmail,
   isSyncingDrive,
   brandLogoDataUrl,
   brandLogoFileName,
@@ -237,6 +244,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onConnectGoogleDrive,
   onClearDriveToken,
   onConnectGmail,
+  onSendPendingEmailViaGmail,
+  onDismissPendingEmail,
   onImportExcelDataset,
   onAddAdmin,
   onRemoveAdmin,
@@ -2002,6 +2011,59 @@ export const AdminView: React.FC<AdminViewProps> = ({
               )}
             </form>
 
+            {pendingAccessEmail && pendingAccessEmail.role === 'admin' && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <p className="font-bold text-slate-900">
+                    {pendingAccessEmail.action === 'added'
+                      ? `Welcome email with login details ready for ${pendingAccessEmail.to}`
+                      : `Access removal email ready for ${pendingAccessEmail.to}`}
+                  </p>
+                  <p className="text-slate-600 truncate">
+                    Subject: {pendingAccessEmail.subject}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={pendingAccessEmail.mailtoUrl}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open in Email App</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = `To: ${pendingAccessEmail.to}\nSubject: ${pendingAccessEmail.subject}\n\n${pendingAccessEmail.plainBody}`;
+                      void navigator.clipboard.writeText(text).then(() => {
+                        onToast(`Copied email message for ${pendingAccessEmail.to}`);
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Text</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSendPendingEmailViaGmail}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition cursor-pointer"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Send via Gmail</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDismissPendingEmail}
+                    aria-label="Dismiss email notice"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-amber-100 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Added Admins Table */}
             <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -2196,6 +2258,59 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <p className="text-rose-600 text-xs font-medium">{userFormError}</p>
               )}
             </form>
+
+            {pendingAccessEmail && pendingAccessEmail.role === 'user' && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <p className="font-bold text-slate-900">
+                    {pendingAccessEmail.action === 'added'
+                      ? `Welcome email with login details ready for ${pendingAccessEmail.to}`
+                      : `Access removal email ready for ${pendingAccessEmail.to}`}
+                  </p>
+                  <p className="text-slate-600 truncate">
+                    Subject: {pendingAccessEmail.subject}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={pendingAccessEmail.mailtoUrl}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open in Email App</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = `To: ${pendingAccessEmail.to}\nSubject: ${pendingAccessEmail.subject}\n\n${pendingAccessEmail.plainBody}`;
+                      void navigator.clipboard.writeText(text).then(() => {
+                        onToast(`Copied email message for ${pendingAccessEmail.to}`);
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Text</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSendPendingEmailViaGmail}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition cursor-pointer"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Send via Gmail</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDismissPendingEmail}
+                    aria-label="Dismiss email notice"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-amber-100 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Added Users Table */}
             <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
